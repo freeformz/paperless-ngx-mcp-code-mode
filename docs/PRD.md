@@ -255,6 +255,18 @@ The server instructions string should be short, under about 300 tokens. It cover
 
 The ~15KB of instructions in the existing server is the anti-pattern to avoid. Gotchas that apply to a single operation belong in that operation's `describe` notes. They can come from a small curated overlay file embedded in the binary.
 
+### 5.7 Upstream schema fixes
+
+The live schema is the source of truth. Wherever the schema disagrees with how paperless-ngx actually behaves, we **report it upstream** to [paperless-ngx](https://github.com/paperless-ngx/paperless-ngx): an issue, and a PR where the fix is clear (usually `extend_schema` or serializer annotations in `src/documents/schema.py` or the views).
+
+- Before filing, reproduce the mismatch against the current `dev` branch, and search for existing issues.
+- Any workaround in the curated overlay, or any special case in the code, must have a comment linking the upstream issue or PR. That way it can be removed once the fix ships and the schema hash changes.
+- Each mismatch is tracked in this repo's project with the **Upstream** phase.
+
+Known so far, from the 3.5 schema:
+- `documents_download_retrieve`, and probably the preview and thumb endpoints, declare an `application/json` 2xx response, although they actually return file bytes.
+- The `documents_notes_*` operations declare `id` as both a path parameter and a query parameter.
+
 ## 6. Non-functional requirements
 
 - **Context cost:** the three tool definitions together with the instructions should total under about 2k tokens. Measure this against the existing server and record both numbers.
@@ -318,6 +330,6 @@ Exit: end-to-end scripts against the mock server, plus a manual smoke test again
 | Models may not know paperless semantics, even with the spec | Short per-operation notes from the overlay. Phase 6 evaluation. |
 | How large typical `describe` output is for big serializers (Document, Workflow) | Depth-limited inlining; tune in phase 1. |
 | POST operations that only read | Explicit allow-list by operationId; document it. |
-| The spec misdeclares some response content types (for example downloads declared as JSON) | Detect binary responses from the `Content-Type` at runtime, plus the overlay. |
+| The spec misdeclares some response content types (for example downloads declared as JSON) | Detect binary responses from the `Content-Type` at runtime, plus the overlay. Report upstream (5.7). |
 | Ergonomics of the positional `(params, body)` call shape for models | Measure in the phase 6 evaluation. The alternative is a single object with a reserved `body` key, which nothing in the spec currently collides with. |
 | ETag support on `/api/schema/` | Investigate; optional optimization. |
