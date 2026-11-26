@@ -8,6 +8,8 @@ on:
 
 permissions:
   contents: read
+  # paths-filter lists PR files through the API, which a private repo only allows with this.
+  pull-requests: read
 
 jobs:
   test:
