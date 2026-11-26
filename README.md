@@ -1,0 +1,50 @@
+# paperless-ngx-mcp-code-mode
+
+> **Status: exploratory / pre-alpha.** There is no working code yet. The design is in [docs/PRD.md](docs/PRD.md).
+
+This is a "code mode" [MCP](https://modelcontextprotocol.io) server for [Paperless-ngx](https://github.com/paperless-ngx/paperless-ngx), written in Go.
+
+[paperless-ngx-mcp](https://github.com/freeformz/paperless-ngx-mcp) exposes the API as more than 100 individual tools. This server takes a different approach, the one in Cloudflare's [Code Mode](https://blog.cloudflare.com/code-mode), and exposes the **entire** Paperless-ngx REST API through three tools:
+
+| Tool | What it does |
+|---|---|
+| `search` | Fuzzy full-text search over the API operations (bleve). It can also run JS against the spec for structural questions. |
+| `describe` | The full detail of one operation: its TypeScript signature, parameters, and request and response shapes. |
+| `execute` | Runs JavaScript or TypeScript in a sandbox (QuickJS on WebAssembly) against a typed `api` object, and returns the result. |
+
+Agents load three small tool definitions instead of more than a hundred. Multi-step work runs as a single script, and intermediate results never pass through the model's context.
+
+```js
+// An example execute script
+const tag = (await api.tags_list({ name__iexact: "needs-review" })).results[0];
+const ids = [];
+for await (const d of api.paginate("documents_list", { is_tagged: false, created__year: 2025 }, { max: 500 })) ids.push(d.id);
+await api.bulk_edit({}, { documents: ids, method: "add_tag", parameters: { tag: tag.id } });
+return { tagged: ids.length };
+```
+
+## How it works
+
+- The server fetches the API schema from your instance at startup (`/api/schema/`). It builds an operation index and TypeScript types from it, and caches them on disk under the schema's hash.
+- The sandbox has no network, filesystem or environment access. Every API call goes through host functions that check it against the spec and add the auth token. Scripts never see the token.
+- With `PAPERLESS_MCP_READ_ONLY=true`, every write is blocked.
+
+## Configuration (planned)
+
+| Variable | Required | Default |
+|---|---|---|
+| `PAPERLESS_URL` | yes | |
+| `PAPERLESS_TOKEN` | yes | |
+| `PAPERLESS_MCP_READ_ONLY` | | `false` |
+| `PAPERLESS_MCP_CACHE_DIR` | | user cache dir |
+| `PAPERLESS_MCP_DOWNLOAD_DIR` | | temporary directory |
+| `PAPERLESS_MCP_UPLOAD_DIRS` | | none (uploads are disabled) |
+| `PAPERLESS_MCP_HTTP_TIMEOUT` | | `30s` |
+| `PAPERLESS_MCP_EXEC_TIMEOUT` | | `30s` |
+| `PAPERLESS_MCP_EXEC_MEMORY` | | `64MB` |
+| `PAPERLESS_MCP_EXEC_MAX_CALLS` | | `200` |
+| `PAPERLESS_MCP_EXEC_RESULT_MAX_BYTES` | | `24KB` |
+
+## License
+
+MIT. See [LICENSE](LICENSE).

@@ -1,0 +1,323 @@
+# PRD: paperless-ngx-mcp-code-mode
+
+Status: draft (exploratory, nothing here is final)
+Date: 2026-11-26
+
+## 1. Problem
+
+[paperless-ngx-mcp](../paperless-ngx-mcp) maps the Paperless-ngx REST API to about 129 MCP tools. It also has a server instructions string of about 15KB. Every tool definition and that string are loaded into the agent's context on every session, whatever the task. As the API keeps growing, adding tools makes this worse for every user.
+
+## 2. Goal
+
+Build a **code mode** MCP server, after Cloudflare's [Code Mode](https://blog.cloudflare.com/code-mode) and [cloudflare/mcp](https://github.com/cloudflare/mcp), that exposes the **whole** Paperless-ngx API through three tools:
+
+| Tool | Purpose |
+|---|---|
+| `search` | Find API operations. It does fuzzy full-text search over the API docs, or runs JS against the spec for structural questions. |
+| `describe` | Gives full detail on one operation: its typed signature, parameters, and request/response shapes. |
+| `execute` | Runs JS/TS in a sandbox against a typed `api` object and returns the result. |
+
+The agent's context then holds three small tool definitions instead of 129 large ones. Multi-step work, such as "find all untagged invoices from 2025 and tag them", runs as one script. Intermediate results stay out of the model's context.
+
+### Non-goals (v1)
+
+- Feature parity with the existing server's hand-made extras: CUE workflow validation, PDF page rendering, response trimming heuristics. Bring these back only if evaluation shows they are needed.
+- HTTP/remote transport.
+- Supporting several Paperless instances in one process.
+- Merging into the existing repo. This project is standalone.
+
+## 3. Users and usage
+
+The users are LLM agents: Claude, OpenAI and Google models, running in MCP clients such as Claude Code and Claude Desktop. A typical flow:
+
+1. `search({query: "bulk add tag documents"})` returns `bulk_edit` and a few related operations.
+2. `describe({operation: "bulk_edit"})` returns the TS signature and body shape.
+3. `execute({code: "const page = await api.documents_list({title__icontains: 'invoice', is_tagged: false}); ..."})` returns the result.
+
+## 4. Decisions so far
+
+| Area | Decision | Notes |
+|---|---|---|
+| Server language | Go (1.27, matching the existing repo) | |
+| MCP SDK / transport | `github.com/mark3labs/mcp-go`, stdio | Same as the existing server. |
+| Execute language | JavaScript, with TypeScript accepted (types stripped) | Models write it best. |
+| Sandbox | [fastschema/qjs](https://github.com/fastschema/qjs) (QuickJS compiled to WASM, run on wazero) | No cgo, isolated in WASM memory, async host functions, memory and time limits. |
+| TS support | esbuild Go API (`api.Transform` with the TS loader) | Strips types only; no type checking. |
+| API spec source | Fetched **live** from the instance's `/api/schema/` at startup, with the processed form **cached on disk** keyed by schema hash | See section 5.1. |
+| API binding | **Typed per-operation functions**: `api.<operationId>(params?, body?)` | Generated at runtime from the spec. See 5.4.1. |
+| Search engine | [bleve](https://github.com/blevesearch/bleve) index, plus an optional JS mode over the spec | See section 5.2. |
+| Write safety | Writes are allowed by default. `PAPERLESS_MCP_READ_ONLY=true` blocks every non-GET/HEAD operation | |
+| Binary I/O | Files on disk | Downloads go to `PAPERLESS_MCP_DOWNLOAD_DIR` and return a path. Uploads take a local path, which must be under `PAPERLESS_MCP_UPLOAD_DIRS`. |
+| Configuration | All env handling goes through [caarlos0/env](https://github.com/caarlos0/env) | See 5.5. |
+| Execute output | Both: the script's `return` value is the main result, and `console.log` output is attached | |
+| Limits | Defaults: 30s wall time, 64MB memory, 200 API calls per execute. Configurable via env vars | |
+| Spec fetch failure | Fail fast: the server exits non-zero at startup | |
+| Relationship to existing repo | Standalone. Patterns may be copied (auth headers, redirect handling, MCPB manifest, Makefile and CI) | |
+
+## 5. Functional requirements
+
+### 5.1 Spec loading and caching
+
+1. At startup, the server GETs `{PAPERLESS_URL}/api/schema/?format=json`. The request sends `Authorization: Token …` and the same pinned `Accept: application/json; version=N` header the API calls will use, so the schema matches the API version the binding talks to.
+2. If the fetch fails (network error, non-2xx, invalid OpenAPI), log a clear error and **exit non-zero**.
+3. Compute `key = sha256(schema bytes) + ":" + processorVersion`. `processorVersion` is a constant in the code. Bump it whenever the normalized model, index mapping or generated types change.
+4. Cache directory: `PAPERLESS_MCP_CACHE_DIR`, defaulting to `os.UserCacheDir()/paperless-ngx-mcp-code-mode/<sha256(PAPERLESS_URL)[:12]>/`. It contains:
+   - `manifest.json`: the key, schema `info.version`, creation time and processor version.
+   - `operations.json`: the normalized operation model (see 5.1.6).
+   - `api.d.ts`: the generated TypeScript declarations (used by `describe`).
+   - `index.bleve/`: the persisted bleve index.
+5. If `manifest.json` matches the key, load the cached artifacts and do no processing. Otherwise, process the spec, write it to a temporary directory, and rename that directory into place atomically. A corrupt or unreadable cache is treated as a miss and rebuilt; it never causes a fatal error.
+6. **Normalized operation model** (one record per operation):
+   - `operationId`, method, path, tags, summary and description.
+   - Parameters: path, query and header parameters, each with name, location, type, required, enum and description.
+   - Request body: content type (json, multipart or form), with the schema's `$ref`s resolved and cycles cut.
+   - Responses: status codes, and the 2xx schema resolved the same way.
+   - Flags: `isWrite` and `isBinaryResponse`. The spec is unreliable here: `documents_download_retrieve`, for example, declares `application/json`. The flag therefore comes from the spec's 2xx content type combined with a curated overlay. At runtime, any 2xx response whose `Content-Type` is not JSON is also treated as binary.
+   - Same-name path and query parameters are collapsed into one (see 5.4.1).
+   - Pagination: `isPaginated`, detected from DRF's `count/next/previous/results` envelope.
+7. If drf-spectacular generates operationIds that collide or are missing, derive stable names from the method and path, and log a warning.
+
+Open: whether paperless's schema endpoint supports `ETag` or `If-None-Match`. If it does, use them to avoid downloading the full schema on startup. Not required; hashing the body is enough.
+
+### 5.2 `search` tool
+
+Input: `{ query?: string, code?: string, limit?: number }`. Exactly one of `query` or `code` is required.
+
+- **Query mode:** a bleve query over the fields operationId, path segments, tags, summary, description, parameter names, and body/response field names. Names are boosted over prose. Multi-word input combines a match query with a fuzzy query (edit distance 1–2, chosen by term length) and a prefix query. Output is the top `limit` operations (default 10, max 50), each as `{operationId, method, path, summary, score, write: bool}`.
+- **Code mode:** JS runs in a sandbox using the *search* binding profile:
+  - It gets a frozen, read-only `spec` global with the normalized model: `spec.operations` keyed by operationId, and `spec.schemas`.
+  - It gets `fuzzy(q, limit?)`, backed by the bleve index.
+  - It has no `api` object and no files.
+  - It has the same limits and result handling as `execute`.
+- The tool description documents the shape of `spec`, and must stay short and stable. Budget: under about 400 tokens for the whole tool definition.
+
+### 5.3 `describe` tool
+
+Input: `{ operation: string }`, an operationId. A close miss returns an error that lists the nearest fuzzy matches.
+
+Output, as compact text or JSON:
+- The TS signature of `api.<operationId>`, with JSDoc taken from the summary and description.
+- Parameters, the body shape and the 2xx response shape. These are rendered as TS types, with `$ref`s inlined up to a depth limit and named references after that. A named schema can be requested by passing `operation: "#/components/schemas/Name"`.
+- Notes:
+  - write, and whether it is blocked by read-only mode;
+  - binary response, with what the call returns;
+  - paginated, with a hint to use `api.paginate`;
+  - multipart upload, with the file-path convention.
+
+### 5.4 `execute` tool
+
+Input: `{ code: string }`. The code is the body of an async function: top-level `await` and `return` are allowed. TS syntax is accepted.
+
+**Globals in the execute profile:**
+
+- `api.<operationId>(params?, body?)`: see 5.4.1 for the full call shape.
+- `api.paginate(operationId, params?, {max?})` is an async iterator over all items across pages, with `max` as a safety cap.
+- `api.request(method, path, params?, body?)`: **not in v1.** It is kept as an option if the typed functions turn out to be insufficient.
+- `console.log/info/warn/error` output is captured.
+- `sleep(ms)` is bounded by the wall-time limit. It is useful for polling `tasks`.
+
+**Binary:**
+- Operations with `isBinaryResponse` save the response body to `PAPERLESS_MCP_DOWNLOAD_DIR` (default: a temporary directory that is removed on shutdown). They return `{path, contentType, bytes, filename}`.
+- Multipart operations take binary fields as local paths, for example `api.documents_post_document_create({}, {document: "/path/to/file.pdf", title: "…"})`. The host opens the file and streams it.
+- An upload path must resolve, after cleaning and following symlinks, to a location inside one of the roots in `PAPERLESS_MCP_UPLOAD_DIRS`. Any other path is rejected. If the variable is unset, uploads are disabled. The download directory is **not** an allowed upload root.
+
+#### 5.4.1 Call shape
+
+Every operation is called as `api.<operationId>(params?, body?)` and returns a Promise.
+
+- **`params`** holds the path and query parameters, merged into one flat object and named exactly as in the spec. Parameter names are used as they are, so `tags__id__all` is written `tags__id__all`, not camelCased. No key in this object is reserved. This matters because paperless has real query parameters named `query`, `fields` and `ordering`, which an envelope such as `{query: {...}}` would clash with.
+- **`body`** is the request body. It is only accepted by operations that have one; passing it to any other operation is an error.
+- **Path versus query:** the host checks the spec to see whether each key is a path or a query parameter. It substitutes path parameters into the URL and serializes query parameters following the spec's `style` and `explode`. Arrays used with `__in`, `__all` and `__none` filters are joined with commas.
+- **Same name in path and query:** drf-spectacular sometimes emits a parameter with the same name in both. For example, `documents_notes_list` has `id` as both a path and a query parameter. When this happens, the path parameter wins and the query duplicate is dropped at normalization time, with a warning logged.
+- **Validation before sending:** the host rejects missing required parameters, unknown keys (with a "did you mean" suggestion), wrong primitive types and values outside an enum. No request is sent when validation fails.
+- **Return values:**
+  - JSON responses are returned parsed.
+  - Paginated list operations return paperless's envelope `{count, next, previous, results}` unchanged.
+  - Binary responses return `{path, contentType, bytes, filename}`.
+  - `204 No Content` returns `null`.
+- **Errors:** a non-2xx response throws an `ApiError` carrying `status`, `operationId` and the parsed response `body`. A validation failure throws a `ValidationError`. A write in read-only mode throws a `ReadOnlyError`. Scripts can `try/catch` any of these.
+
+The examples below use real operationIds from the paperless-ngx 3.5 schema.
+
+```js
+// GET /api/documents/?title__icontains=invoice&tags__id__all=3,7&page_size=25
+const page = await api.documents_list({ title__icontains: "invoice", tags__id__all: [3, 7], page_size: 25 });
+// page => { count: 112, next: "...", previous: null, results: [ {id, title, ...}, ... ] }
+
+// Path parameter plus query parameter: GET /api/documents/42/?fields=id,title,tags
+const doc = await api.documents_retrieve({ id: 42, fields: "id,title,tags" });
+
+// Path parameter plus body: PATCH /api/documents/42/
+await api.documents_partial_update({ id: 42 }, { title: "ACME invoice 2025-03", tags: [3, 7, 9] });
+
+// Body only: POST /api/tags/
+const tag = await api.tags_create({}, { name: "needs-review", color: "#ff0000" });
+
+// An action endpoint: POST /api/documents/bulk_edit/
+await api.bulk_edit({}, { documents: [1, 2, 3], method: "add_tag", parameters: { tag: tag.id } });
+
+// Every page, with a safety cap; yields the items in results
+const untagged = [];
+for await (const d of api.paginate("documents_list", { is_tagged: false }, { max: 500 })) {
+  untagged.push({ id: d.id, title: d.title });
+}
+
+// Binary response: the file is written to PAPERLESS_MCP_DOWNLOAD_DIR
+const file = await api.documents_download_retrieve({ id: 42, original: true });
+// file => { path: "/tmp/.../ACME invoice.pdf", contentType: "application/pdf", bytes: 183422, filename: "ACME invoice.pdf" }
+
+// Multipart upload: a binary field takes a local path, which must be inside PAPERLESS_MCP_UPLOAD_DIRS
+const taskId = await api.documents_post_document_create({}, { document: "/Users/me/scans/receipt.pdf", title: "Receipt", tags: [3] });
+
+// Errors
+try {
+  await api.documents_retrieve({ id: 999999 });
+} catch (e) {
+  if (e instanceof ApiError && e.status === 404) console.log("missing");
+  else throw e;
+}
+await api.documents_list({ titel__icontains: "x" });
+// throws ValidationError: unknown parameter "titel__icontains" for documents_list (did you mean "title__icontains"?)
+
+return { untagged: untagged.length, downloaded: file.path, taskId };
+```
+
+`describe` renders each operation's signature in this same shape, for example:
+
+```ts
+/** Partially update a document. PATCH /api/documents/{id}/ */
+api.documents_partial_update(params: { id: number }, body: PatchedDocumentRequest): Promise<Document>
+```
+
+**Isolation:**
+- There is no `fetch`, no network, no filesystem and no environment access in the sandbox.
+- The token never enters the sandbox.
+- A fresh qjs runtime is created for every call; no state persists between executions.
+
+**Read-only mode:**
+- With `PAPERLESS_MCP_READ_ONLY=true`, calling any `isWrite` operation throws `ReadOnlyError` before any request is sent.
+- Some read operations are POSTs, such as search or "selection data" endpoints. These are allow-listed explicitly by operationId, and the list is documented.
+
+**Limits:**
+- Each limit is enforced by the host and configurable by env var:
+
+| Limit | Env var | Default |
+|---|---|---|
+| Wall time | `PAPERLESS_MCP_EXEC_TIMEOUT` | `30s` |
+| Memory | `PAPERLESS_MCP_EXEC_MEMORY` | `64MB` |
+| API calls | `PAPERLESS_MCP_EXEC_MAX_CALLS` | `200` |
+| Result size | `PAPERLESS_MCP_EXEC_RESULT_MAX_BYTES` | `24KB`, roughly 6k tokens |
+
+- If a limit is breached, execution stops and the tool returns a structured error, along with any logs captured so far.
+
+**Result:**
+- The result is `{result, logs, calls: n, truncated: bool}`.
+- `result` is the return value serialized as JSON. `undefined` becomes `null`; `BigInt`s and cycles are handled.
+- If the result is over the size cap, it is truncated in a way that keeps the JSON valid: arrays are cut, with a `{"…": "N more items"}` marker, and long strings are trimmed. The response also includes a hint to filter or aggregate in code.
+- A script error returns its message and a stack trace mapped back to the user's code.
+
+### 5.5 Configuration
+
+All configuration comes from environment variables, which are parsed into one struct with [caarlos0/env](https://github.com/caarlos0/env) (v11). No other code reads `os.Getenv` directly.
+
+- The CLI has no flags that duplicate these settings.
+- The struct is parsed once in `main` and passed down explicitly.
+- Validation the library can't express is done in a `Config.Validate()` method called right after parsing. Examples: the URL must be absolute, and each upload directory must exist and be absolute.
+
+```go
+type Config struct {
+    URL   string `env:"PAPERLESS_URL,required,notEmpty"`
+    Token string `env:"PAPERLESS_TOKEN,required,notEmpty,unset"` // unset: removed from the process env after reading
+
+    ReadOnly    bool          `env:"PAPERLESS_MCP_READ_ONLY" envDefault:"false"`
+    CacheDir    string        `env:"PAPERLESS_MCP_CACHE_DIR"`    // empty: os.UserCacheDir()/paperless-ngx-mcp-code-mode/<url-hash>
+    DownloadDir string        `env:"PAPERLESS_MCP_DOWNLOAD_DIR"` // empty: temporary directory, removed on shutdown
+    UploadDirs  []string      `env:"PAPERLESS_MCP_UPLOAD_DIRS" envSeparator:":"` // empty: uploads disabled
+    HTTPTimeout time.Duration `env:"PAPERLESS_MCP_HTTP_TIMEOUT" envDefault:"30s"`
+
+    Exec struct {
+        Timeout        time.Duration `env:"TIMEOUT" envDefault:"30s"`
+        Memory         ByteSize      `env:"MEMORY" envDefault:"64MB"` // ByteSize implements encoding.TextUnmarshaler
+        MaxCalls       int           `env:"MAX_CALLS" envDefault:"200"`
+        ResultMaxBytes ByteSize      `env:"RESULT_MAX_BYTES" envDefault:"24KB"`
+    } `envPrefix:"PAPERLESS_MCP_EXEC_"`
+}
+```
+
+Note the exec result cap is named `PAPERLESS_MCP_EXEC_RESULT_MAX_BYTES`, under the same prefix as the other exec limits.
+
+### 5.6 Server instructions
+
+The server instructions string should be short, under about 300 tokens. It covers:
+- the workflow: search, then describe, then execute;
+- the conventions: return the value you want, filter and aggregate in code, and use paginate;
+- a few paperless gotchas that the spec doesn't express, such as `custom_field_query` syntax and the fact that bulk operations return task IDs.
+
+The ~15KB of instructions in the existing server is the anti-pattern to avoid. Gotchas that apply to a single operation belong in that operation's `describe` notes. They can come from a small curated overlay file embedded in the binary.
+
+## 6. Non-functional requirements
+
+- **Context cost:** the three tool definitions together with the instructions should total under about 2k tokens. Measure this against the existing server and record both numbers.
+- **Startup:** a warm cache starts in under about 1s, excluding the schema fetch. A cold cache starts in under about 5s.
+- **Build:** pure Go with `CGO_ENABLED=0`. Cross-compiles for darwin, linux and windows on amd64 and arm64, like the existing goreleaser setup.
+- **Security:** follows the isolation rules in 5.4. Same-host redirects only for the auth header, copied from the existing client. The token is redacted from logs and errors.
+- **Tests:** `go test -race` with a mock paperless server that serves a recorded schema fixture. Golden tests cover the normalized model, the generated `.d.ts`, and the search ranking for a set of canonical queries.
+
+## 7. Phased plan
+
+**Phase 0: Scaffold**
+- Go module, Makefile (build, test, vet, staticcheck, lint) and CI. Copy these from the existing repo.
+- `CLAUDE.md`.
+- The `Config` struct, parsed with caarlos0/env, and its tests.
+- A recorded `testdata/schema.json` fixture taken from a real instance.
+
+**Phase 1: Spec, cache and `describe`**
+- Fetch the schema at startup and fail fast if that fails.
+- Normalized model, `$ref` resolution and the flags.
+- Generate the `.d.ts`.
+- Hash-keyed disk cache with atomic writes.
+- The `describe` tool and the MCP stdio server skeleton.
+
+Exit: `describe` works for every operation in the fixture, and a second startup is served from the cache.
+
+**Phase 2: `search` (query mode)**
+- The bleve mapping and index, persisted in the cache.
+- Query composition: match, fuzzy and prefix, with boosts.
+- Golden ranking tests, for example "add tag" ranks the bulk edit operation in the top 3, "trash" ranks trash, and a typo such as "corespondent" still matches.
+
+**Phase 3: Sandbox and `execute` (JSON operations)**
+- The qjs runtime pool, with one fresh runtime per call.
+- esbuild TS stripping and the async-function wrapper.
+- The typed `api` binding, host-side validation, `ApiError` and `paginate`.
+- Read-only mode, all limits, result capture and truncation that keeps the JSON valid.
+
+Exit: end-to-end scripts against the mock server, plus a manual smoke test against a real instance.
+
+**Phase 4: Binary I/O**
+- Download operations save to the download directory.
+- Multipart uploads read from allowed paths.
+- Temporary directory cleanup on shutdown.
+
+**Phase 5: `search` code mode**
+- The search binding profile, with the `spec` global and `fuzzy()`.
+- Documentation of the `spec` shape in the tool description.
+
+**Phase 6: Evaluation and packaging**
+- Run a task suite against both servers with Claude, GPT and Gemini, for example: find documents by date and tag, retag in bulk, set a custom field, create a workflow, download a PDF. Compare success rate, tokens per task and tool-call count.
+- Decide from the results whether to keep code mode, add `api.request`, or add curated overlays.
+- goreleaser and an MCPB manifest.
+
+## 8. Risks and open questions
+
+| Risk or question | Mitigation or next step |
+|---|---|
+| fastschema/qjs releases rarely (last was v0.0.6, 2025-10) | Keep the sandbox behind a `Runtime` interface, so goja (with no memory limit) or v8go can replace it. Pin and vendor qjs if needed. |
+| The drf-spectacular schema is incomplete for the document filter query parameters | Measure against the fixture. Add a curated overlay to fill gaps. Host-side unknown-parameter rejection depends on the spec being accurate. |
+| The schema may differ by user or permissions | The cache is keyed by schema hash, so this stays correct. Confirm during phase 1. |
+| Size of binary and dependencies (bleve, esbuild, wazero with the qjs wasm) | Measure in phase 0 and 1. Acceptable unless the binary goes past about 60MB. |
+| Models may not know paperless semantics, even with the spec | Short per-operation notes from the overlay. Phase 6 evaluation. |
+| How large typical `describe` output is for big serializers (Document, Workflow) | Depth-limited inlining; tune in phase 1. |
+| POST operations that only read | Explicit allow-list by operationId; document it. |
+| The spec misdeclares some response content types (for example downloads declared as JSON) | Detect binary responses from the `Content-Type` at runtime, plus the overlay. |
+| Ergonomics of the positional `(params, body)` call shape for models | Measure in the phase 6 evaluation. The alternative is a single object with a reserved `body` key, which nothing in the spec currently collides with. |
+| ETag support on `/api/schema/` | Investigate; optional optimization. |

@@ -1,0 +1,22 @@
+# Build output
+/paperless-ngx-mcp-code-mode
+/dist/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Test
+coverage.out
+
+# Claude Code
+.claude/settings.local.json
+
+# Go
+vendor/
