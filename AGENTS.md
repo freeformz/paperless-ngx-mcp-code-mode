@@ -14,7 +14,10 @@ This is a "code mode" MCP server for Paperless-ngx, written in Go. It has three 
 These are from the PRD. Don't drift from them without updating it.
 
 - **Go**, built with `CGO_ENABLED=0`. MCP uses `github.com/mark3labs/mcp-go` over stdio.
-- **Configuration:** all environment handling goes through `github.com/caarlos0/env` (v11), into a single `Config` struct parsed in `main`. Nothing else may call `os.Getenv`.
+- **Configuration:** all environment handling goes through `github.com/caarlos0/env` (v11), into `internal/config.Config`, parsed once in `main` with `env.ParseAs`. Nothing else may call `os.Getenv`.
+  - Each field's type validates the value in its own `UnmarshalText`. Don't add a `Validate()` function.
+  - Config field types must not be structs with exported fields, and must not be slices of structs: env recurses into those as nested config.
+  - Test the types themselves. Don't test env, for example by setting variables and calling `env.ParseAs`.
 - **API spec:** fetched live from `{PAPERLESS_URL}/api/schema/` at startup. If the fetch fails, the server exits non-zero. The processed artifacts (operation model, `.d.ts`, bleve index) are cached on disk, keyed by `sha256(schema) + processorVersion`. Bump `processorVersion` whenever their format changes.
 - **Sandbox:** JS/TS runs on `fastschema/qjs` (QuickJS on wazero), and TypeScript types are stripped with esbuild. Each call gets a fresh runtime. There is no network, filesystem or env access, and the API token never enters the sandbox.
 - **Typed binding:** `api.<operationId>(params?, body?)`. `params` is a flat object of path and query parameters, named exactly as in the spec; `body` is the request body. The host validates every call against the spec before sending it, and unknown parameters are errors.
@@ -38,7 +41,7 @@ go test ./internal/spec -run TestName   # run a single test
 
 - `cmd/paperless-ngx-mcp-code-mode/` holds the cobra CLI. `main` only calls `run()`, which is the part the tests cover. The `mcp` subcommand arrives with #8.
 - `internal/` holds the packages below. Each one is created by the issue that needs it, so there are no empty placeholders:
-  - `config`: the env config, built on caarlos0/env (#2)
+  - `config`: the env config, built on caarlos0/env, with self-validating field types
   - `spec`: schema fetch, the normalized model, `.d.ts` generation and the disk cache (#4–#7)
   - `server`: the MCP stdio server and its tools (#8)
   - `search`: the bleve index (#9)

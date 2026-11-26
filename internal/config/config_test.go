@@ -1,0 +1,47 @@
+package config
+
+import (
+	"slices"
+	"testing"
+)
+
+func TestUnknownKeys(t *testing.T) {
+	environ := []string{
+		"HOME=/home/me",
+		"PAPERLESS_URL=https://host",
+		"PAPERLESS_TOKEN=x",
+		"PAPERLESS_MCP_READ_ONLY=true",
+		"PAPERLESS_MCP_EXEC_TIMEOUT=10s",
+		"PAPERLESS_MCP_READONLY=true",
+		"PAPERLESS_MCP_EXEC_MEMROY=1MiB",
+		"PAPERLESS_MCP_READONLY=false",
+		"PAPERLESS_MCP_NOVALUE",
+		"PAPERLESS_OTHER=ignored: no PAPERLESS_MCP_ prefix",
+	}
+	got := UnknownKeys(environ)
+	want := []string{"PAPERLESS_MCP_EXEC_MEMROY", "PAPERLESS_MCP_NOVALUE", "PAPERLESS_MCP_READONLY"}
+	if !slices.Equal(got, want) {
+		t.Errorf("UnknownKeys() = %q, want %q", got, want)
+	}
+}
+
+func TestUnknownKeysAcceptsEveryConfigKey(t *testing.T) {
+	keys := []string{
+		"PAPERLESS_MCP_READ_ONLY",
+		"PAPERLESS_MCP_CACHE_DIR",
+		"PAPERLESS_MCP_DOWNLOAD_DIR",
+		"PAPERLESS_MCP_UPLOAD_DIRS",
+		"PAPERLESS_MCP_HTTP_TIMEOUT",
+		"PAPERLESS_MCP_EXEC_TIMEOUT",
+		"PAPERLESS_MCP_EXEC_MEMORY",
+		"PAPERLESS_MCP_EXEC_MAX_CALLS",
+		"PAPERLESS_MCP_EXEC_RESULT_MAX_BYTES",
+	}
+	var environ []string
+	for _, k := range keys {
+		environ = append(environ, k+"=x")
+	}
+	if got := UnknownKeys(environ); len(got) != 0 {
+		t.Errorf("UnknownKeys() flagged documented keys: %q", got)
+	}
+}

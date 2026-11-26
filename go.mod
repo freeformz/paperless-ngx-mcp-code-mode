@@ -2,7 +2,10 @@ module github.com/freeformz/paperless-ngx-mcp-code-mode
 
 go 1.27.4
 
-require github.com/spf13/cobra v1.10.2
+require (
+	github.com/caarlos0/env/v11 v11.4.2
+	github.com/spf13/cobra v1.10.2
+)
 
 require (
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect

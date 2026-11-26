@@ -1,0 +1,76 @@
+// Package config holds the server's configuration, read from environment
+// variables. Load it with env.ParseAs[config.Config]() from
+// github.com/caarlos0/env/v11; nothing else in the program reads the
+// environment.
+//
+// Validation lives in the field types: each one checks its value in
+// UnmarshalText, which env calls for set values and for envDefault values
+// alike, so an invalid configuration fails inside env.ParseAs. A variable
+// that is set but empty counts as unset.
+//
+// Field types must not be struct kinds with exported fields, and slices must
+// not have struct elements: env recurses into those as nested configuration.
+package config
+
+import (
+	"slices"
+	"strings"
+
+	"github.com/caarlos0/env/v11"
+)
+
+// Config is the whole server configuration. See docs/PRD.md section 5.5.
+type Config struct {
+	URL   BaseURL `env:"PAPERLESS_URL,required,notEmpty"`
+	Token Token   `env:"PAPERLESS_TOKEN,required,notEmpty,unset"`
+
+	ReadOnly bool `env:"PAPERLESS_MCP_READ_ONLY" envDefault:"false"`
+
+	// CacheDir is empty when unset; the spec cache then picks a default (#7).
+	CacheDir AbsPath `env:"PAPERLESS_MCP_CACHE_DIR"`
+	// DownloadDir is empty when unset; downloads then go to a temporary
+	// directory (#14).
+	DownloadDir AbsPath `env:"PAPERLESS_MCP_DOWNLOAD_DIR"`
+	// UploadDirs is nil when unset, which disables uploads.
+	UploadDirs UploadDirs `env:"PAPERLESS_MCP_UPLOAD_DIRS"`
+
+	HTTPTimeout PositiveDuration `env:"PAPERLESS_MCP_HTTP_TIMEOUT" envDefault:"30s"`
+
+	Exec Exec `envPrefix:"PAPERLESS_MCP_EXEC_"`
+}
+
+// Exec holds the limits for one execute call.
+type Exec struct {
+	Timeout        PositiveDuration `env:"TIMEOUT" envDefault:"30s"`
+	Memory         ByteSize         `env:"MEMORY" envDefault:"64MiB"`
+	MaxCalls       PositiveInt      `env:"MAX_CALLS" envDefault:"200"`
+	ResultMaxBytes ByteSize         `env:"RESULT_MAX_BYTES" envDefault:"24KiB"`
+}
+
+// keyPrefix is the prefix of the server's own variables, the ones
+// UnknownKeys checks. PAPERLESS_URL and PAPERLESS_TOKEN don't have it.
+const keyPrefix = "PAPERLESS_MCP_"
+
+// UnknownKeys returns the sorted names of the PAPERLESS_MCP_* variables in
+// environ (in os.Environ form, KEY=value) that Config doesn't read. They are
+// usually typos, which would otherwise be ignored silently.
+func UnknownKeys(environ []string) []string {
+	params, err := env.GetFieldParams(&Config{})
+	if err != nil {
+		// Config's tags are fixed at compile time, and the tests read them.
+		panic("config: reading Config's env tags: " + err.Error())
+	}
+	known := make(map[string]bool, len(params))
+	for _, p := range params {
+		known[p.Key] = true
+	}
+	var unknown []string
+	for _, kv := range environ {
+		key, _, _ := strings.Cut(kv, "=")
+		if strings.HasPrefix(key, keyPrefix) && !known[key] {
+			unknown = append(unknown, key)
+		}
+	}
+	slices.Sort(unknown)
+	return slices.Compact(unknown)
+}

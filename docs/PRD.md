@@ -50,7 +50,7 @@ The users are LLM agents: Claude, OpenAI and Google models, running in MCP clien
 | Binary I/O | Files on disk | Downloads go to `PAPERLESS_MCP_DOWNLOAD_DIR` and return a path. Uploads take a local path, which must be under `PAPERLESS_MCP_UPLOAD_DIRS`. |
 | Configuration | All env handling goes through [caarlos0/env](https://github.com/caarlos0/env) | See 5.5. |
 | Execute output | Both: the script's `return` value is the main result, and `console.log` output is attached | |
-| Limits | Defaults: 30s wall time, 64MB memory, 200 API calls per execute. Configurable via env vars | |
+| Limits | Defaults: 30s wall time, 64MiB memory, 200 API calls per execute. Configurable via env vars | |
 | Spec fetch failure | Fail fast: the server exits non-zero at startup | |
 | Relationship to existing repo | Standalone. Patterns may be copied (auth headers, redirect handling, MCPB manifest, Makefile and CI) | |
 
@@ -204,9 +204,9 @@ api.documents_partial_update(params: { id: number }, body: PatchedDocumentReques
 | Limit | Env var | Default |
 |---|---|---|
 | Wall time | `PAPERLESS_MCP_EXEC_TIMEOUT` | `30s` |
-| Memory | `PAPERLESS_MCP_EXEC_MEMORY` | `64MB` |
+| Memory | `PAPERLESS_MCP_EXEC_MEMORY` | `64MiB` |
 | API calls | `PAPERLESS_MCP_EXEC_MAX_CALLS` | `200` |
-| Result size | `PAPERLESS_MCP_EXEC_RESULT_MAX_BYTES` | `24KB`, roughly 6k tokens |
+| Result size | `PAPERLESS_MCP_EXEC_RESULT_MAX_BYTES` | `24KiB`, roughly 6k tokens |
 
 - If a limit is breached, execution stops and the tool returns a structured error, along with any logs captured so far.
 
@@ -218,33 +218,31 @@ api.documents_partial_update(params: { id: number }, body: PatchedDocumentReques
 
 ### 5.5 Configuration
 
-All configuration comes from environment variables, which are parsed into one struct with [caarlos0/env](https://github.com/caarlos0/env) (v11). No other code reads `os.Getenv` directly.
+All configuration comes from environment variables. [caarlos0/env](https://github.com/caarlos0/env) (v11) parses them into a single `Config` struct in `internal/config`, and nothing else reads the environment.
 
-- The CLI has no flags that duplicate these settings.
-- The struct is parsed once in `main` and passed down explicitly.
-- Validation the library can't express is done in a `Config.Validate()` method called right after parsing. Examples: the URL must be absolute, and each upload directory must exist and be absolute.
+**No separate validation step.** Each field has its own small type that checks the value in `UnmarshalText`. env calls that method for set values and for `envDefault` values alike. As a result, an invalid configuration fails inside `env.ParseAs[config.Config]()`, which `main` calls once at startup, and every bad field is reported together.
 
-```go
-type Config struct {
-    URL   string `env:"PAPERLESS_URL,required,notEmpty"`
-    Token string `env:"PAPERLESS_TOKEN,required,notEmpty,unset"` // unset: removed from the process env after reading
+A variable that is set but empty counts as unset.
 
-    ReadOnly    bool          `env:"PAPERLESS_MCP_READ_ONLY" envDefault:"false"`
-    CacheDir    string        `env:"PAPERLESS_MCP_CACHE_DIR"`    // empty: os.UserCacheDir()/paperless-ngx-mcp-code-mode/<url-hash>
-    DownloadDir string        `env:"PAPERLESS_MCP_DOWNLOAD_DIR"` // empty: temporary directory, removed on shutdown
-    UploadDirs  []string      `env:"PAPERLESS_MCP_UPLOAD_DIRS" envSeparator:":"` // empty: uploads disabled
-    HTTPTimeout time.Duration `env:"PAPERLESS_MCP_HTTP_TIMEOUT" envDefault:"30s"`
+| Env var | Required | Type: rule | Default |
+|---|---|---|---|
+| `PAPERLESS_URL` | yes | `BaseURL`: absolute `http`/`https` URL with a host. No credentials, query or fragment. A trailing `/` is dropped. | |
+| `PAPERLESS_TOKEN` | yes | `Token`: not blank. Redacted in every `fmt`, `slog` and JSON output; only `Reveal()` returns it. The variable is removed from the process environment after it is read. | |
+| `PAPERLESS_MCP_READ_ONLY` | | `bool` | `false` |
+| `PAPERLESS_MCP_CACHE_DIR` | | `AbsPath`: absolute; need not exist | user cache dir (see 5.1) |
+| `PAPERLESS_MCP_DOWNLOAD_DIR` | | `AbsPath` | temporary directory |
+| `PAPERLESS_MCP_UPLOAD_DIRS` | | `UploadDirs`: list split by the platform list separator (`:` on Unix, `;` on Windows). Every entry must be an absolute, existing directory, stored with symlinks resolved. If any entry is bad, startup fails. | none (uploads disabled) |
+| `PAPERLESS_MCP_HTTP_TIMEOUT` | | `PositiveDuration` | `30s` (per API call) |
+| `PAPERLESS_MCP_EXEC_TIMEOUT` | | `PositiveDuration` | `30s` |
+| `PAPERLESS_MCP_EXEC_MEMORY` | | `ByteSize`: bytes, or IEC units only (`KiB`, `MiB`, `GiB`) | `64MiB` |
+| `PAPERLESS_MCP_EXEC_MAX_CALLS` | | `PositiveInt` | `200` |
+| `PAPERLESS_MCP_EXEC_RESULT_MAX_BYTES` | | `ByteSize` | `24KiB` |
 
-    Exec struct {
-        Timeout        time.Duration `env:"TIMEOUT" envDefault:"30s"`
-        Memory         ByteSize      `env:"MEMORY" envDefault:"64MB"` // ByteSize implements encoding.TextUnmarshaler
-        MaxCalls       int           `env:"MAX_CALLS" envDefault:"200"`
-        ResultMaxBytes ByteSize      `env:"RESULT_MAX_BYTES" envDefault:"24KB"`
-    } `envPrefix:"PAPERLESS_MCP_EXEC_"`
-}
-```
+**Unknown keys.** At startup, any variable that starts with `PAPERLESS_MCP_` but is not in this table is logged as a warning, since it is probably a typo. `config.UnknownKeys` finds them.
 
-Note the exec result cap is named `PAPERLESS_MCP_EXEC_RESULT_MAX_BYTES`, under the same prefix as the other exec limits.
+**Rules that span fields** are enforced where they are used, not in the config package:
+- the default cache directory, which depends on the URL, is chosen by the spec cache (#7);
+- the download directory is never an upload root, and every upload path is resolved and checked for containment when the upload happens, not only at startup (#14).
 
 ### 5.6 Server instructions
 
@@ -280,7 +278,7 @@ Known so far, from the 3.5 schema:
 **Phase 0: Scaffold**
 - Go module (`cmd/paperless-ngx-mcp-code-mode`, `internal/*`), Makefile (build, install, test, test-coverage, vet, staticcheck, lint) and CI. Copy these from the existing repo. Go and staticcheck versions are pinned in `.mise.toml`.
 - `CLAUDE.md`.
-- The `Config` struct, parsed with caarlos0/env, and its tests.
+- The `Config` struct in `internal/config`, parsed with caarlos0/env, with field types that validate themselves.
 - A recorded `testdata/schema.json` fixture taken from a real instance.
 
 **Phase 1: Spec, cache and `describe`**
