@@ -23,14 +23,26 @@ These are from the PRD. Don't drift from them without updating it.
 
 ## Build and test
 
-These commands don't work until Phase 0 is done; the target layout mirrors `../paperless-ngx-mcp`.
+Run `mise install` to get the pinned Go and staticcheck versions (see `.mise.toml`). Builds use `CGO_ENABLED=0`, so a dependency that needs cgo breaks the build. Tests run with `-race`, which needs cgo, so `CGO_ENABLED` is not set for them.
 
 ```sh
-make build        # build the binary
-make test         # go test -race ./...
-make lint         # vet + staticcheck + test
-go test ./... -run TestName   # run a single test
+make build          # CGO_ENABLED=0 build of ./cmd/paperless-ngx-mcp-code-mode
+make install        # install to ~/.local/bin with the version stamped from git describe
+make test           # go test -race ./...
+make test-coverage  # coverage report (CI requires at least 70%)
+make lint           # vet + staticcheck + test
+go test ./internal/spec -run TestName   # run a single test
 ```
+
+## Layout
+
+- `cmd/paperless-ngx-mcp-code-mode/` holds the cobra CLI. `main` only calls `run()`, which is the part the tests cover. The `mcp` subcommand arrives with #8.
+- `internal/` holds the packages below. Each one is created by the issue that needs it, so there are no empty placeholders:
+  - `config`: the env config, built on caarlos0/env (#2)
+  - `spec`: schema fetch, the normalized model, `.d.ts` generation and the disk cache (#4–#7)
+  - `server`: the MCP stdio server and its tools (#8)
+  - `search`: the bleve index (#9)
+  - `sandbox`: the qjs runtime and the `api` binding (#10, #11)
 
 ## Conventions
 
