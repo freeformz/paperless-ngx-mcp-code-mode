@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  # paths-filter lists PR files through the API, which a private repo only allows with this.
+  pull-requests: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dorny/paths-filter@v4
+        id: changes
+        with:
+          filters: |
+            go:
+              - '**/*.go'
+              - 'go.mod'
+              - 'go.sum'
+              - 'Makefile'
+              - '.mise.toml'
+              - 'testdata/**'
+              - '.github/workflows/ci.yml'
+
+      # Go and staticcheck versions come from .mise.toml; nothing else pins them.
+      - uses: jdx/mise-action@v5
+        if: steps.changes.outputs.go == 'true'
+
+      - name: Vet
+        if: steps.changes.outputs.go == 'true'
+        run: go vet ./...
+
+      - name: Staticcheck
+        if: steps.changes.outputs.go == 'true'
+        run: staticcheck ./...
+
+      - name: Test
+        if: steps.changes.outputs.go == 'true'
+        run: go test -race -coverprofile=coverage.out ./...
+
+      - name: Check coverage
+        if: steps.changes.outputs.go == 'true'
+        run: |
+          coverage=$(go tool cover -func=coverage.out | grep total | awk '{print $3}' | sed 's/%//')
+          echo "Total coverage: ${coverage}%"
+          threshold=70
+          if [ "$(echo "$coverage < $threshold" | bc -l)" -eq 1 ]; then
+            echo "::error::Coverage ${coverage}% is below the ${threshold}% threshold"
+            exit 1
+          fi
+
+      - name: Build
+        if: steps.changes.outputs.go == 'true'
+        run: CGO_ENABLED=0 go build -o /dev/null ./cmd/paperless-ngx-mcp-code-mode

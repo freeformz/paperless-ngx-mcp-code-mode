@@ -278,7 +278,7 @@ Known so far, from the 3.5 schema:
 ## 7. Phased plan
 
 **Phase 0: Scaffold**
-- Go module, Makefile (build, test, vet, staticcheck, lint) and CI. Copy these from the existing repo.
+- Go module (`cmd/paperless-ngx-mcp-code-mode`, `internal/*`), Makefile (build, install, test, test-coverage, vet, staticcheck, lint) and CI. Copy these from the existing repo. Go and staticcheck versions are pinned in `.mise.toml`.
 - `CLAUDE.md`.
 - The `Config` struct, parsed with caarlos0/env, and its tests.
 - A recorded `testdata/schema.json` fixture taken from a real instance.
@@ -326,7 +326,7 @@ Exit: end-to-end scripts against the mock server, plus a manual smoke test again
 | fastschema/qjs releases rarely (last was v0.0.6, 2025-10) | Keep the sandbox behind a `Runtime` interface, so goja (with no memory limit) or v8go can replace it. Pin and vendor qjs if needed. |
 | The drf-spectacular schema is incomplete for the document filter query parameters | Measure against the fixture. Add a curated overlay to fill gaps. Host-side unknown-parameter rejection depends on the spec being accurate. |
 | The schema may differ by user or permissions | The cache is keyed by schema hash, so this stays correct. Confirm during phase 1. |
-| Size of binary and dependencies (bleve, esbuild, wazero with the qjs wasm) | Measure in phase 0 and 1. Acceptable unless the binary goes past about 60MB. |
+| Size of binary and dependencies (bleve, esbuild, wazero with the qjs wasm) | Not a priority. Check for surprises only when the dependencies land. |
 | Models may not know paperless semantics, even with the spec | Short per-operation notes from the overlay. Phase 6 evaluation. |
 | How large typical `describe` output is for big serializers (Document, Workflow) | Depth-limited inlining; tune in phase 1. |
 | POST operations that only read | Explicit allow-list by operationId; document it. |

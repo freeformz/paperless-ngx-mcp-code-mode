@@ -23,6 +23,14 @@ await api.bulk_edit({}, { documents: ids, method: "add_tag", parameters: { tag: 
 return { tagged: ids.length };
 ```
 
+## Install
+
+```sh
+go install github.com/freeformz/paperless-ngx-mcp-code-mode/cmd/paperless-ngx-mcp-code-mode@latest
+```
+
+The binary doesn't do much yet: `--version` and `--help` work, and the MCP server lands with [#8](https://github.com/freeformz/paperless-ngx-mcp-code-mode/issues/8).
+
 ## How it works
 
 - The server fetches the API schema from your instance at startup (`/api/schema/`). It builds an operation index and TypeScript types from it, and caches them on disk under the schema's hash.
