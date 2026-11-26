@@ -26,13 +26,13 @@ jobs:
               - 'go.mod'
               - 'go.sum'
               - 'Makefile'
+              - '.mise.toml'
               - 'testdata/**'
               - '.github/workflows/ci.yml'
 
-      - uses: actions/setup-go@v7
+      # Go and staticcheck versions come from .mise.toml; nothing else pins them.
+      - uses: jdx/mise-action@v5
         if: steps.changes.outputs.go == 'true'
-        with:
-          go-version-file: go.mod
 
       - name: Vet
         if: steps.changes.outputs.go == 'true'
@@ -40,9 +40,7 @@ jobs:
 
       - name: Staticcheck
         if: steps.changes.outputs.go == 'true'
-        run: |
-          go install honnef.co/go/tools/cmd/staticcheck@2026.2.2
-          staticcheck ./...
+        run: staticcheck ./...
 
       - name: Test
         if: steps.changes.outputs.go == 'true'

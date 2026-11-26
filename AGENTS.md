@@ -23,7 +23,7 @@ These are from the PRD. Don't drift from them without updating it.
 
 ## Build and test
 
-Run `mise install` to get the pinned Go and staticcheck versions (see `.mise.toml`). Builds use `CGO_ENABLED=0`, so a dependency that needs cgo breaks the build. Tests run with `-race`, which needs cgo, so `CGO_ENABLED` is not set for them.
+Run `mise install` to get the pinned Go and staticcheck versions. `.mise.toml` is the only place tool versions are pinned; CI installs the same versions with `jdx/mise-action`. Builds use `CGO_ENABLED=0`, so a dependency that needs cgo breaks the build. Tests run with `-race`, which needs cgo, so `CGO_ENABLED` is not set for them.
 
 ```sh
 make build          # CGO_ENABLED=0 build of ./cmd/paperless-ngx-mcp-code-mode
