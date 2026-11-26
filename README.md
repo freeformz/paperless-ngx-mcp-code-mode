@@ -37,7 +37,9 @@ The binary doesn't do much yet: `--version` and `--help` work, and the MCP serve
 - The sandbox has no network, filesystem or environment access. Every API call goes through host functions that check it against the spec and add the auth token. Scripts never see the token.
 - With `PAPERLESS_MCP_READ_ONLY=true`, every write is blocked.
 
-## Configuration (planned)
+## Configuration
+
+Everything is set through environment variables. If a value is invalid, the server doesn't start, and every bad variable is reported at once. A `PAPERLESS_MCP_*` variable the server doesn't recognise produces a warning. Details are in [PRD §5.5](docs/PRD.md).
 
 | Variable | Required | Default |
 |---|---|---|
@@ -46,12 +48,12 @@ The binary doesn't do much yet: `--version` and `--help` work, and the MCP serve
 | `PAPERLESS_MCP_READ_ONLY` | | `false` |
 | `PAPERLESS_MCP_CACHE_DIR` | | user cache dir |
 | `PAPERLESS_MCP_DOWNLOAD_DIR` | | temporary directory |
-| `PAPERLESS_MCP_UPLOAD_DIRS` | | none (uploads are disabled) |
+| `PAPERLESS_MCP_UPLOAD_DIRS` | | none (uploads are disabled); separated by `:` on Unix and `;` on Windows |
 | `PAPERLESS_MCP_HTTP_TIMEOUT` | | `30s` |
 | `PAPERLESS_MCP_EXEC_TIMEOUT` | | `30s` |
-| `PAPERLESS_MCP_EXEC_MEMORY` | | `64MB` |
+| `PAPERLESS_MCP_EXEC_MEMORY` | | `64MiB` (IEC units: `KiB`, `MiB`, `GiB`) |
 | `PAPERLESS_MCP_EXEC_MAX_CALLS` | | `200` |
-| `PAPERLESS_MCP_EXEC_RESULT_MAX_BYTES` | | `24KB` |
+| `PAPERLESS_MCP_EXEC_RESULT_MAX_BYTES` | | `24KiB` |
 
 ## License
 
