@@ -46,6 +46,9 @@ These tests need a Docker-compatible API that testcontainers-go can reach. Witho
 
   ```properties
   docker.host=unix:///Users/you/.socktainer/container.sock
+  ryuk.disabled=true
   ```
+
+  Disable Ryuk, testcontainers' reaper for containers left behind by crashed test runs. testcontainers reaches it through a mapped port, and when two test packages start containers at once, reusing the shared reaper times out. `Start` removes its own containers when each test ends, so tests don't depend on Ryuk. CI keeps it.
 
   Apple container's published ports accept connections but forward nothing (seen on 1.5.0 and 1.6.1, even with Local Network permission for `container-runtime-linux`; see [apple/container#919](https://github.com/apple/container/issues/919)). `Start` therefore tries the container's own IPs before the mapped port, and Apple container's IPs are reachable from the host.

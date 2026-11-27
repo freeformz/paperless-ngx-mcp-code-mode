@@ -59,7 +59,7 @@ The users are LLM agents: Claude, OpenAI and Google models, running in MCP clien
 ### 5.1 Spec loading and caching
 
 1. At startup, the server GETs `{PAPERLESS_URL}/api/schema/?format=json`. The request sends `Authorization: Token …` and the same pinned `Accept: application/json; version=N` header the API calls will use, so the schema matches the API version the binding talks to.
-2. If the fetch fails (network error, non-2xx, invalid OpenAPI), log a clear error and **exit non-zero**.
+2. If the fetch fails (network error, non-2xx, invalid OpenAPI), log a clear error and **exit non-zero**. The fetch doubles as a startup check: paperless answers a bad token with 401 even though the schema endpoint allows anonymous access, and an API version it doesn't support with 406, and the error says so. The response must be JSON with `openapi` 3.x, a `paths` object and an `info.version` ending in `(10)`; anything else is an error. The full parse comes with the operation model (5.1.6).
 3. Compute `key = sha256(schema bytes) + ":" + processorVersion`. `processorVersion` is a constant in the code. Bump it whenever the normalized model, index mapping or generated types change.
 4. Cache directory: `PAPERLESS_MCP_CACHE_DIR`, defaulting to `os.UserCacheDir()/paperless-ngx-mcp-code-mode/<sha256(PAPERLESS_URL)[:12]>/`. It contains:
    - `manifest.json`: the key, schema `info.version`, creation time and processor version.

@@ -24,16 +24,14 @@ import (
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/network"
 	"github.com/testcontainers/testcontainers-go/wait"
+
+	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/paperless"
 )
 
 // Image is the paperless-ngx image the tests run. testdata/schema.json is
 // generated from the same image: the Makefile reads this line, so keep it a
 // single-line string constant.
 const Image = "ghcr.io/paperless-ngx/paperless-ngx:3.5.1"
-
-// Accept is the Accept header for the pinned API version, the one
-// testdata/schema.json is recorded at.
-const Accept = "application/json; version=10"
 
 const (
 	redisImage = "docker.io/library/redis:8"
@@ -162,7 +160,7 @@ func (i *Instance) NewRequest(ctx context.Context, method, path string, body io.
 		return nil, err
 	}
 	req.Header.Set("Authorization", "Token "+i.Token)
-	req.Header.Set("Accept", Accept)
+	req.Header.Set("Accept", paperless.Accept)
 	return req, nil
 }
 
