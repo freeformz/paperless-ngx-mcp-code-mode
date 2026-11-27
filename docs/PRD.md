@@ -77,7 +77,12 @@ The users are LLM agents: Claude, OpenAI and Google models, running in MCP clien
    - Pagination: `isPaginated`, detected from DRF's `count/next/previous/results` envelope.
 7. If drf-spectacular generates operationIds that collide or are missing, derive stable names from the method and path, and log a warning.
 
-Open: whether paperless's schema endpoint supports `ETag` or `If-None-Match`. If it does, use them to avoid downloading the full schema on startup. Not required; hashing the body is enough.
+The schema endpoint sends no `ETag` or `Last-Modified` header (checked on 3.5.1), so conditional requests aren't possible; every startup downloads the full schema (about 700KB) and hashes the body.
+
+The schema doesn't depend on the requesting user: an admin, a user with no permissions and an anonymous request all get byte-identical schemas (see `testdata/README.md`). It does depend on two instance settings:
+
+- **Database engine:** integer bounds come from Django's database backend. Under SQLite every integer field gets the 64-bit range and `format: int64`; under PostgreSQL the bounds are the columns' real limits (for example 32767 for a smallint). Nothing else differs.
+- **Sub-path:** paperless sets drf-spectacular's `SCHEMA_PATH_PREFIX_INSERT` to `FORCE_SCRIPT_NAME`, so on an instance served under a sub-path every schema path already carries that prefix. Request URLs must therefore join schema paths onto the scheme and host of `PAPERLESS_URL`, not onto its full path, or the prefix appears twice.
 
 ### 5.2 `search` tool
 
@@ -271,7 +276,7 @@ Known so far, from the 3.5 schema:
 - **Startup:** a warm cache starts in under about 1s, excluding the schema fetch. A cold cache starts in under about 5s.
 - **Build:** pure Go with `CGO_ENABLED=0`. Cross-compiles for darwin, linux and windows on amd64 and arm64, like the existing goreleaser setup.
 - **Security:** follows the isolation rules in 5.4. Same-host redirects only for the auth header, copied from the existing client. The token is redacted from logs and errors.
-- **Tests:** `go test -race` with a mock paperless server that serves a recorded schema fixture. Golden tests cover the normalized model, the generated `.d.ts`, and the search ranking for a set of canonical queries.
+- **Tests:** `go test -race`. Unit and golden tests use `testdata/schema.json`, generated from the pinned paperless-ngx release image. Golden tests cover the normalized model, the generated `.d.ts`, and the search ranking for a set of canonical queries. Anything that depends on how paperless actually behaves (requests, validation against real responses, binary I/O, auth) runs against that image, started with testcontainers-go by `internal/paperlesstest`, rather than a hand-written mock. These tests need a Docker-compatible runtime and skip without one or under `-short`; CI always runs them.
 
 ## 7. Phased plan
 
@@ -279,7 +284,7 @@ Known so far, from the 3.5 schema:
 - Go module (`cmd/paperless-ngx-mcp-code-mode`, `internal/*`), Makefile (build, install, test, test-coverage, vet, staticcheck, lint) and CI. Copy these from the existing repo. Go and staticcheck versions are pinned in `.mise.toml`.
 - `CLAUDE.md`.
 - The `Config` struct in `internal/config`, parsed with caarlos0/env, with field types that validate themselves.
-- A recorded `testdata/schema.json` fixture taken from a real instance.
+- A `testdata/schema.json` fixture generated from the pinned release image (3.5.1, API version 10) with `make schema-fixture`, and `internal/paperlesstest`, which runs that image for integration tests.
 
 **Phase 1: Spec, cache and `describe`**
 - Fetch the schema at startup and fail fast if that fails.
@@ -323,11 +328,10 @@ Exit: end-to-end scripts against the mock server, plus a manual smoke test again
 |---|---|
 | fastschema/qjs releases rarely (last was v0.0.6, 2025-10) | Keep the sandbox behind a `Runtime` interface, so goja (with no memory limit) or v8go can replace it. Pin and vendor qjs if needed. |
 | The drf-spectacular schema is incomplete for the document filter query parameters | Measure against the fixture. Add a curated overlay to fill gaps. Host-side unknown-parameter rejection depends on the spec being accurate. |
-| The schema may differ by user or permissions | The cache is keyed by schema hash, so this stays correct. Confirm during phase 1. |
+| The schema may differ by user or permissions | Checked on 3.5.1: it doesn't (admin, no-permission user and anonymous are byte-identical). The cache is keyed by schema hash anyway. |
 | Size of binary and dependencies (bleve, esbuild, wazero with the qjs wasm) | Not a priority. Check for surprises only when the dependencies land. |
 | Models may not know paperless semantics, even with the spec | Short per-operation notes from the overlay. Phase 6 evaluation. |
 | How large typical `describe` output is for big serializers (Document, Workflow) | Depth-limited inlining; tune in phase 1. |
 | POST operations that only read | Explicit allow-list by operationId; document it. |
 | The spec misdeclares some response content types (for example downloads declared as JSON) | Detect binary responses from the `Content-Type` at runtime, plus the overlay. Report upstream (5.7). |
 | Ergonomics of the positional `(params, body)` call shape for models | Measure in the phase 6 evaluation. The alternative is a single object with a reserved `body` key, which nothing in the spec currently collides with. |
-| ETag support on `/api/schema/` | Investigate; optional optimization. |

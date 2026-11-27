@@ -34,6 +34,7 @@ make install        # install to ~/.local/bin with the version stamped from git 
 make test           # go test -race ./...
 make test-coverage  # coverage report (CI requires at least 70%)
 make lint           # vet + staticcheck + test
+make schema-fixture # regenerate testdata/schema.json from the pinned image (see testdata/README.md)
 go test ./internal/spec -run TestName   # run a single test
 ```
 
@@ -46,9 +47,11 @@ go test ./internal/spec -run TestName   # run a single test
   - `server`: the MCP stdio server and its tools (#8)
   - `search`: the bleve index (#9)
   - `sandbox`: the qjs runtime and the `api` binding (#10, #11)
+  - `paperlesstest`: runs the pinned paperless-ngx image for tests (#3)
 
 ## Conventions
 
-- Tests run against a mock paperless server that serves a recorded schema fixture (`testdata/schema.json`). Golden files cover the normalized model, the generated `.d.ts` and the search ranking.
+- Unit and golden tests use `testdata/schema.json`, which is generated from the pinned paperless-ngx image (`paperlesstest.Image`). Golden files cover the normalized model, the generated `.d.ts` and the search ranking.
+- Don't mock paperless behaviour. Where a test depends on how paperless responds, start the real image with `paperlesstest.Start(t)` (testcontainers-go). Those tests need a Docker-compatible API (Docker, Colima, Podman, or Apple's container through socktainer with `DOCKER_HOST=unix://$HOME/.socktainer/container.sock`), and skip without one or under `-short`; CI runs them. See `testdata/README.md`.
 - Keep the MCP tool descriptions and server instructions small; the token budgets are in the PRD (section 6). Context cost is the main reason this project exists.
 - Release tooling (goreleaser, MCPB) follows `../paperless-ngx-mcp`.
