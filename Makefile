@@ -10,7 +10,7 @@ INSTALL_DIR ?= $(HOME)/.local/bin
 # The paperless-ngx API version the fixture is recorded at (the Accept header's version=N).
 API_VERSION ?= 10
 # The image the fixture is generated from and the integration tests run.
-PAPERLESS_IMAGE := $(shell cat internal/paperlesstest/image.txt)
+PAPERLESS_IMAGE := $(shell sed -n 's/^const Image = "\(.*\)"$$/\1/p' internal/paperlesstest/paperlesstest.go)
 # Docker if it's installed, otherwise Apple's container CLI.
 CONTAINER ?= $(shell command -v docker >/dev/null 2>&1 && echo docker || echo container)
 
@@ -42,7 +42,7 @@ staticcheck:
 # Run vet + staticcheck + test
 lint: vet staticcheck test
 
-# Generate testdata/schema.json from the pinned paperless-ngx image (internal/paperlesstest/image.txt),
+# Generate testdata/schema.json from the pinned paperless-ngx image (paperlesstest.Image),
 # with Docker or Apple's container CLI. spectacular's trailing newline is dropped, so the file is exactly
 # what a running container serves. See testdata/README.md.
 schema-fixture:

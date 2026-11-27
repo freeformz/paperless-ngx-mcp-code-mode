@@ -1,5 +1,5 @@
 // Package paperlesstest runs a real paperless-ngx in a container for tests:
-// the release image named in image.txt, with Redis beside it and the
+// the release image named by Image, with Redis beside it and the
 // image's default SQLite database. Tests use it wherever a mock would have
 // to guess how paperless behaves.
 //
@@ -13,13 +13,11 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	_ "embed"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
-	"strings"
 	"testing"
 	"time"
 
@@ -28,12 +26,10 @@ import (
 	"github.com/testcontainers/testcontainers-go/wait"
 )
 
-//go:embed image.txt
-var imageFile string
-
 // Image is the paperless-ngx image the tests run. testdata/schema.json is
-// generated from the same image: the Makefile reads image.txt too.
-func Image() string { return strings.TrimSpace(imageFile) }
+// generated from the same image: the Makefile reads this line, so keep it a
+// single-line string constant.
+const Image = "ghcr.io/paperless-ngx/paperless-ngx:3.5.1"
 
 // Accept is the Accept header for the pinned API version, the one
 // testdata/schema.json is recorded at.
@@ -80,7 +76,7 @@ func Start(t *testing.T) *Instance {
 	}
 
 	password := rand.Text()
-	ctr, err := testcontainers.Run(ctx, Image(),
+	ctr, err := testcontainers.Run(ctx, Image,
 		network.WithNetwork([]string{"paperless"}, nw),
 		testcontainers.WithExposedPorts("8000/tcp"),
 		testcontainers.WithEnv(map[string]string{
@@ -99,7 +95,7 @@ func Start(t *testing.T) *Instance {
 	)
 	testcontainers.CleanupContainer(t, ctr)
 	if err != nil {
-		t.Fatalf("paperlesstest: starting %s: %v", Image(), err)
+		t.Fatalf("paperlesstest: starting %s: %v", Image, err)
 	}
 
 	base, err := endpoint(ctx, ctr)

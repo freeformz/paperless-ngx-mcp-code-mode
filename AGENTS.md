@@ -51,7 +51,7 @@ go test ./internal/spec -run TestName   # run a single test
 
 ## Conventions
 
-- Unit and golden tests use `testdata/schema.json`, which is generated from the pinned paperless-ngx image (`internal/paperlesstest/image.txt`). Golden files cover the normalized model, the generated `.d.ts` and the search ranking.
+- Unit and golden tests use `testdata/schema.json`, which is generated from the pinned paperless-ngx image (`paperlesstest.Image`). Golden files cover the normalized model, the generated `.d.ts` and the search ranking.
 - Don't mock paperless behaviour. Where a test depends on how paperless responds, start the real image with `paperlesstest.Start(t)` (testcontainers-go). Those tests need a Docker-compatible API (Docker, Colima, Podman, or Apple's container through socktainer with `DOCKER_HOST=unix://$HOME/.socktainer/container.sock`), and skip without one or under `-short`; CI runs them. See `testdata/README.md`.
 - Keep the MCP tool descriptions and server instructions small; the token budgets are in the PRD (section 6). Context cost is the main reason this project exists.
 - Release tooling (goreleaser, MCPB) follows `../paperless-ngx-mcp`.

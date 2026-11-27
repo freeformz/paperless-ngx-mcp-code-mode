@@ -4,7 +4,7 @@
 
 This is the OpenAPI schema of paperless-ngx **3.5.1** at API **version 10** (`info.version` is `"6.0.0 (10)"`): OpenAPI 3.0.3, with 93 paths and 209 component schemas. Unit and golden tests load it; behaviour a mock would have to guess is tested against the real image instead (see below).
 
-It is generated from the release image named in `internal/paperlesstest/image.txt`, so anyone can reproduce it without a paperless instance or a token:
+It is generated from the release image named by the `Image` constant in `internal/paperlesstest/paperlesstest.go` (the Makefile reads it from there), so anyone can reproduce it without a paperless instance or a token:
 
 ```sh
 make schema-fixture                   # Docker if installed, otherwise Apple's container CLI
@@ -14,7 +14,7 @@ make schema-fixture API_VERSION=11    # when the pinned API version changes
 
 The target runs `manage.py spectacular --format openapi-json --api-version $(API_VERSION)` inside the image, drops spectacular's trailing newline, checks that the output is OpenAPI at that API version, and only then replaces the file. It needs a throwaway `PAPERLESS_SECRET_KEY` (paperless refuses to start without one) and no database: paperless falls back to SQLite. Generation is deterministic, and the result is byte-identical to what a running container of the same image serves at `/api/schema/?format=json`. `TestInstance` in `internal/paperlesstest` checks that.
 
-To move to a new paperless-ngx release, change `image.txt`, run `make schema-fixture`, update the version above and regenerate the golden files.
+To move to a new paperless-ngx release, change `paperlesstest.Image`, run `make schema-fixture`, update the version above and regenerate the golden files.
 
 ### How it differs from a live instance
 
@@ -31,7 +31,7 @@ No. On a 3.5.1 instance the schema was fetched three ways: with an admin token, 
 
 ## Tests against a real paperless-ngx
 
-`internal/paperlesstest` starts the image from `image.txt` with testcontainers-go, with Redis beside it and the default SQLite database. `paperlesstest.Start(t)` returns the base URL and a superuser token, and removes the containers when the test ends. Startup takes about 10 seconds once the image (about 2 GB) is pulled.
+`internal/paperlesstest` starts `paperlesstest.Image` with testcontainers-go, with Redis beside it and the default SQLite database. `paperlesstest.Start(t)` returns the base URL and a superuser token, and removes the containers when the test ends. Startup takes about 10 seconds once the image (about 2 GB) is pulled.
 
 These tests need a Docker-compatible API that testcontainers-go can reach. Without one, and under `go test -short`, they skip. CI runs them on every change.
 

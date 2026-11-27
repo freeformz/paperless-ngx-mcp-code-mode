@@ -44,7 +44,7 @@ func TestInstance(t *testing.T) {
 		got := get(t, "/api/schema/?format=json")
 		if !bytes.Equal(got, want) {
 			t.Errorf("%s serves a schema (%d bytes) that differs from testdata/schema.json (%d bytes); run make schema-fixture",
-				paperlesstest.Image(), len(got), len(want))
+				paperlesstest.Image, len(got), len(want))
 		}
 	})
 

@@ -28,7 +28,6 @@ jobs:
               - 'Makefile'
               - '.mise.toml'
               - 'testdata/**'
-              - 'internal/paperlesstest/image.txt'
               - '.github/workflows/ci.yml'
 
       # Go and staticcheck versions come from .mise.toml; nothing else pins them.
