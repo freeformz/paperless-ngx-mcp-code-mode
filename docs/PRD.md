@@ -59,7 +59,7 @@ The users are LLM agents: Claude, OpenAI and Google models, running in MCP clien
 ### 5.1 Spec loading and caching
 
 1. At startup, the server GETs `{PAPERLESS_URL}/api/schema/?format=json`. The request sends `Authorization: Token …` and the same pinned `Accept: application/json; version=N` header the API calls will use, so the schema matches the API version the binding talks to.
-2. If the fetch fails (network error, non-2xx, invalid OpenAPI), log a clear error and **exit non-zero**. The fetch doubles as a startup check: paperless answers a bad token with 401 even though the schema endpoint allows anonymous access, and an API version it doesn't support with 406, and the error says so. The response must be JSON with `openapi` 3.x, a `paths` object and an `info.version` ending in `(10)`; anything else is an error. The full parse comes with the operation model (5.1.6).
+2. If the fetch fails (network error, non-2xx, invalid OpenAPI), log a clear error and **exit non-zero**. The fetch doubles as a startup check: paperless answers a bad token with 401 even though the schema endpoint allows anonymous access, and an API version it doesn't support with 406, and the error says so. A redirect is also an error, naming where `PAPERLESS_URL` redirects, since the token never follows one. The response must be JSON (`application/json` or a `+json` type) with `openapi` 3.x, a `paths` object and an `info.version` ending in `(10)`; anything else is an error. The full parse comes with the operation model (5.1.6).
 3. Compute `key = sha256(schema bytes) + ":" + processorVersion`. `processorVersion` is a constant in the code. Bump it whenever the normalized model, index mapping or generated types change.
 4. Cache directory: `PAPERLESS_MCP_CACHE_DIR`, defaulting to `os.UserCacheDir()/paperless-ngx-mcp-code-mode/<sha256(PAPERLESS_URL)[:12]>/`. It contains:
    - `manifest.json`: the key, schema `info.version`, creation time and processor version.
@@ -225,7 +225,7 @@ api.documents_partial_update(params: { id: number }, body: PatchedDocumentReques
 
 All configuration comes from environment variables. [caarlos0/env](https://github.com/caarlos0/env) (v11) parses them into a single `Config` struct in `internal/config`, and nothing else reads the environment.
 
-**No separate validation step.** Each field has its own small type that checks the value in `UnmarshalText`. env calls that method for set values and for `envDefault` values alike. As a result, an invalid configuration fails inside `env.ParseAs[config.Config]()`, which `main` calls once at startup, and every bad field is reported together.
+**No separate validation step.** Each field has its own small type that checks the value in `UnmarshalText`. env calls that method for set values and for `envDefault` values alike. As a result, an invalid configuration fails inside `env.ParseAs[config.Config]()`, which the `loadConfig` hook (the cobra `PreRunE` of each command that needs the config) calls once, storing the result in the command's context, and every bad field is reported together.
 
 A variable that is set but empty counts as unset.
 
@@ -275,7 +275,7 @@ Known so far, from the 3.5 schema:
 - **Context cost:** the three tool definitions together with the instructions should total under about 2k tokens. Measure this against the existing server and record both numbers.
 - **Startup:** a warm cache starts in under about 1s, excluding the schema fetch. A cold cache starts in under about 5s.
 - **Build:** pure Go with `CGO_ENABLED=0`. Cross-compiles for darwin, linux and windows on amd64 and arm64, like the existing goreleaser setup.
-- **Security:** follows the isolation rules in 5.4. Same-host redirects only for the auth header, copied from the existing client. The token is redacted from logs and errors.
+- **Security:** follows the isolation rules in 5.4. Redirects are never followed: a 3xx is an error that names where `PAPERLESS_URL` redirects. The client refuses any request outside `PAPERLESS_URL`'s origin, and ignores `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`, so the token goes nowhere else. A caller's own `Accept` header gets the pinned `version` added to each media range that lacks one. The token is redacted from logs and errors.
 - **Tests:** `go test -race`. Unit and golden tests use `testdata/schema.json`, generated from the pinned paperless-ngx release image. Golden tests cover the normalized model, the generated `.d.ts`, and the search ranking for a set of canonical queries. Anything that depends on how paperless actually behaves (requests, validation against real responses, binary I/O, auth) runs against that image, started with testcontainers-go by `internal/paperlesstest`, rather than a hand-written mock. These tests need a Docker-compatible runtime and skip without one or under `-short`; CI always runs them.
 
 ## 7. Phased plan
