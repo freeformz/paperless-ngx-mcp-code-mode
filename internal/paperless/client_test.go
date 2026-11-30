@@ -59,8 +59,33 @@ func TestDoSetsHeaders(t *testing.T) {
 	}
 
 	get(t, c, c.URL("/api/"), http.Header{"Accept": {"application/pdf"}})
-	if a := got.Get("Accept"); a != "application/pdf" {
-		t.Errorf("caller's Accept was replaced: %q", a)
+	if a := got.Get("Accept"); a != "application/pdf; version="+APIVersion {
+		t.Errorf("caller's Accept = %q, want it with the version pinned", a)
+	}
+}
+
+func TestPinVersion(t *testing.T) {
+	tests := map[string]string{
+		"":                                   Accept,
+		"application/pdf":                    "application/pdf; version=10",
+		"application/json; version=999":      "application/json; version=999",
+		"application/json, text/plain;q=0.5": "application/json; version=10, text/plain;q=0.5; version=10",
+	}
+	for in, want := range tests {
+		if got := pinVersion(in); got != want {
+			t.Errorf("pinVersion(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestNoProxyFromEnvironment(t *testing.T) {
+	c := newClient(t, "https://host.example", time.Second)
+	tr, ok := c.http.Transport.(*http.Transport)
+	if !ok {
+		t.Fatalf("Transport is %T", c.http.Transport)
+	}
+	if tr.Proxy != nil {
+		t.Error("the transport uses a proxy function, which reads HTTP_PROXY and friends")
 	}
 }
 
@@ -96,12 +121,16 @@ func TestDoDoesNotFollowRedirects(t *testing.T) {
 	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hit = true }))
 	defer other.Close()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, other.URL+"/api/", http.StatusFound)
+		if r.URL.Path == "/login-required/" {
+			http.Redirect(w, r, other.URL+"/login", http.StatusFound)
+			return
+		}
+		http.Redirect(w, r, other.URL+"/paperless"+r.URL.RequestURI(), http.StatusMovedPermanently)
 	}))
 	defer srv.Close()
 	c := newClient(t, srv.URL, time.Second)
 
-	err := c.Check(get(t, c, c.URL("/api/"), nil))
+	err := c.Check(get(t, c, c.URL("/api/schema/?format=json"), nil))
 	if hit {
 		t.Error("the redirect was followed")
 	}
@@ -109,11 +138,20 @@ func TestDoDoesNotFollowRedirects(t *testing.T) {
 	if !errors.As(err, &se) {
 		t.Fatalf("Check() = %v, want a StatusError", err)
 	}
-	if se.Status != http.StatusFound || se.Location != other.URL+"/api/" {
+	if se.Status != http.StatusMovedPermanently || se.Location != other.URL+"/paperless/api/schema/?format=json" {
 		t.Errorf("StatusError = %d to %q", se.Status, se.Location)
 	}
-	if want := "redirects to " + other.URL + "/api/; set PAPERLESS_URL"; !strings.Contains(err.Error(), want) {
+	if want := "; set PAPERLESS_URL to " + other.URL + "/paperless)"; !strings.Contains(err.Error(), want) {
 		t.Errorf("message %q lacks %q", err, want)
+	}
+
+	// A redirect that doesn't keep the path suggests nothing.
+	err = c.Check(get(t, c, c.URL("/login-required/"), nil))
+	if want := "redirects to " + other.URL + "/login; redirects aren't followed)"; err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("Check() = %v, want %q", err, want)
+	}
+	if hit {
+		t.Error("the redirect was followed")
 	}
 }
 
@@ -123,7 +161,8 @@ func TestCheck(t *testing.T) {
 		body     string
 		wantHint string
 	}{
-		{http.StatusUnauthorized, "{\n    \"detail\": \"Invalid token.\"\n}", `PAPERLESS_TOKEN was rejected): {"detail":"Invalid token."}`},
+		{http.StatusUnauthorized, "", "PAPERLESS_TOKEN was rejected"},
+		{http.StatusInternalServerError, "{\n    \"error\": \"boom\"\n}", `500 Internal Server Error: {"error":"boom"}`},
 		{http.StatusForbidden, "", "lacks permission"},
 		{http.StatusNotFound, "", "is PAPERLESS_URL"},
 		{http.StatusNotAcceptable, "", "doesn't support API version 10"},
@@ -166,25 +205,82 @@ func TestCheck(t *testing.T) {
 		t.Errorf("long body: kept %d bytes, want %d", len(se.Body), statusBodyLimit)
 	}
 
-	// A token that crosses the limit must not leave its start behind.
-	for _, at := range []int{statusBodyLimit - 12, statusBodyLimit - 1, statusBodyLimit} {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.WriteHeader(http.StatusInternalServerError)
-			io.WriteString(w, strings.Repeat("x", at)+testToken+strings.Repeat("y", 100))
-		}))
-		c := newClient(t, srv.URL, time.Second)
-		err := c.Check(get(t, c, c.URL("/"), nil))
-		srv.Close()
-		if !errors.As(err, &se) {
-			t.Fatalf("token at %d: Check() = %v, want a StatusError", at, err)
-		}
-		if strings.Contains(se.Body, testToken[:1]) || len(se.Body) > statusBodyLimit {
-			t.Errorf("token at %d: body keeps part of the token or is too long: ...%q", at, se.Body[len(se.Body)-20:])
-		}
-	}
-
 	if err := c.Check(&http.Response{StatusCode: http.StatusNoContent}); err != nil {
 		t.Errorf("Check(204) = %v", err)
+	}
+}
+
+// statusErr serves one response with status and body and returns Check's
+// StatusError for it.
+func statusErr(t *testing.T, status int, body string) *StatusError {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(status)
+		io.WriteString(w, body)
+	}))
+	defer srv.Close()
+	c := newClient(t, srv.URL, time.Second)
+	err := c.Check(get(t, c, c.URL("/"), nil))
+	var se *StatusError
+	if !errors.As(err, &se) {
+		t.Fatalf("Check() = %v, want a StatusError", err)
+	}
+	return se
+}
+
+func TestCheckKeepsTokenOutOfBody(t *testing.T) {
+	bodies := map[string]string{
+		// Replacing the first copy shortens the text and pulls the second one,
+		// which starts just past the cut, back inside it.
+		"two tokens": strings.Repeat("x", 100) + testToken + strings.Repeat("y", statusBodyLimit+1-100-len(testToken)) + testToken + strings.Repeat("z", 100),
+	}
+	for at := statusBodyLimit - 12; at <= statusBodyLimit; at += 6 {
+		bodies[fmt.Sprintf("crossing the cut at %d", at)] = strings.Repeat("x", at) + testToken + strings.Repeat("y", 100)
+	}
+	for name, body := range bodies {
+		t.Run(name, func(t *testing.T) {
+			se := statusErr(t, http.StatusInternalServerError, body)
+			if len(se.Body) > statusBodyLimit {
+				t.Errorf("kept %d bytes, want at most %d", len(se.Body), statusBodyLimit)
+			}
+			for n := len(testToken); n >= 4; n-- {
+				if strings.Contains(se.Body, testToken[:n]) {
+					t.Fatalf("body keeps %d bytes of the token: ...%q", n, se.Body[max(0, len(se.Body)-60):])
+				}
+			}
+		})
+	}
+}
+
+func TestTrimTokenStart(t *testing.T) {
+	c := newClient(t, "https://host.example", time.Second)
+	tests := map[string]string{
+		"abc" + testToken[:7]: "abc",
+		"abc" + testToken[:1]: "abc",
+		"abc":                 "abc",
+		"":                    "",
+	}
+	for in, want := range tests {
+		if got := c.trimTokenStart(in); got != want {
+			t.Errorf("trimTokenStart(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestCheckCompactsLongJSON(t *testing.T) {
+	body := "{\n" + strings.Repeat("    \"field\": [\n        \"This field is required.\"\n    ],\n", 40) + "    \"last\": 1\n}"
+	se := statusErr(t, http.StatusBadRequest, body)
+	if strings.Contains(se.Body, "\n") || !strings.HasPrefix(se.Body, `{"field":["This field is required."]`) {
+		t.Errorf("body is not compacted: %q", se.Body)
+	}
+}
+
+func TestCheckWithoutRequest(t *testing.T) {
+	c := newClient(t, "https://host.example", time.Second)
+	err := c.Check(&http.Response{StatusCode: http.StatusBadGateway, Body: io.NopCloser(strings.NewReader("down"))})
+	var se *StatusError
+	if !errors.As(err, &se) || err.Error() != "502 Bad Gateway: down" {
+		t.Errorf("Check() = %v", err)
 	}
 }
 
@@ -197,7 +293,10 @@ func TestTimeout(t *testing.T) {
 	}))
 	defer srv.Close()
 	c := newClient(t, srv.URL, 50*time.Millisecond)
-	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, c.URL("/"), nil)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, c.URL("/"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := c.Do(req); err == nil {
 		t.Fatal("Do() succeeded past the timeout")
 	}

@@ -7,7 +7,6 @@ package paperless
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -28,6 +27,11 @@ const Accept = "application/json; version=" + APIVersion
 // statusBodyLimit is how much of a non-2xx response body StatusError keeps.
 const statusBodyLimit = 512
 
+// statusReadLimit is how much of a non-2xx response body Check reads: enough
+// to compact a JSON error and remove the token before cutting to
+// statusBodyLimit.
+const statusReadLimit = 64 << 10
+
 // Client sends requests to one Paperless-ngx instance.
 type Client struct {
 	base   string   // PAPERLESS_URL, with no trailing slash
@@ -43,12 +47,21 @@ func New(base config.BaseURL, token config.Token, timeout time.Duration) *Client
 	if u == nil {
 		u = &url.URL{}
 	}
+	transport := &http.Transport{}
+	if dt, ok := http.DefaultTransport.(*http.Transport); ok {
+		transport = dt.Clone()
+	}
+	// The default transport reads HTTP_PROXY, HTTPS_PROXY and NO_PROXY from
+	// the environment, outside internal/config, and would send the token to
+	// that proxy. Requests go straight to PAPERLESS_URL instead.
+	transport.Proxy = nil
 	return &Client{
 		base:   base.String(),
 		origin: &url.URL{Scheme: u.Scheme, Host: u.Host},
 		token:  token.Reveal(),
 		http: &http.Client{
-			Timeout: timeout,
+			Timeout:   timeout,
+			Transport: transport,
 			// A redirect is returned as a response, which Check reports, so
 			// the token never follows one to another URL.
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -62,8 +75,9 @@ func New(base config.BaseURL, token config.Token, timeout time.Duration) *Client
 // FORCE_SCRIPT_NAME prefix, so they must be joined onto the origin instead.
 func (c *Client) URL(path string) string { return c.base + path }
 
-// Do sends req with the token, and with Accept unless req already sets it.
-// It refuses, without sending anything, a request for any origin but
+// Do sends req with the token and the pinned API version: Accept is Accept
+// when req doesn't set it, and otherwise each of req's media ranges without a
+// version gets "; version=" + APIVersion. It refuses, without sending anything, a request for any origin but
 // PAPERLESS_URL's. Like http.Client.Do, it returns any response, 2xx or not;
 // see Check.
 //
@@ -75,10 +89,25 @@ func (c *Client) Do(req *http.Request) (*http.Response, error) {
 		return nil, fmt.Errorf("refusing to send the token to %s: requests may only go to %s", req.URL.Redacted(), c.origin)
 	}
 	req.Header.Set("Authorization", "Token "+c.token)
-	if req.Header.Get("Accept") == "" {
-		req.Header.Set("Accept", Accept)
-	}
+	req.Header.Set("Accept", pinVersion(req.Header.Get("Accept")))
 	return c.http.Do(req)
+}
+
+// pinVersion adds the API version to each media range in accept that has
+// none. An empty accept becomes Accept.
+func pinVersion(accept string) string {
+	if strings.TrimSpace(accept) == "" {
+		return Accept
+	}
+	ranges := strings.Split(accept, ",")
+	for i, r := range ranges {
+		r = strings.TrimSpace(r)
+		if !strings.Contains(r, "version=") {
+			r += "; version=" + APIVersion
+		}
+		ranges[i] = r
+	}
+	return strings.Join(ranges, ", ")
 }
 
 // Check returns nil for a 2xx response. Otherwise it reads the start of the
@@ -87,31 +116,71 @@ func (c *Client) Check(resp *http.Response) error {
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		return nil
 	}
-	defer resp.Body.Close()
-	// Read past the limit by the token's length, so that a token crossing the
-	// limit is still whole when it is replaced, and none of it survives the cut.
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, int64(statusBodyLimit+len(c.token))))
+	se := &StatusError{Status: resp.StatusCode}
+	if resp.Body != nil {
+		defer resp.Body.Close()
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, statusReadLimit))
+		se.Body = c.statusBody(body)
+	}
+	if resp.Request != nil {
+		se.Method = resp.Request.Method
+		se.URL = resp.Request.URL.Redacted()
+	}
+	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
+		if loc, err := resp.Location(); err == nil {
+			se.Location = loc.Redacted()
+			se.suggest = c.redirectBase(resp.Request, loc)
+		}
+	}
+	return se
+}
+
+// statusBody turns the start of an error body into one line of at most
+// statusBodyLimit bytes with no part of the token in it.
+func (c *Client) statusBody(body []byte) string {
 	// Paperless indents its JSON errors; keep the message on one line.
 	var compact bytes.Buffer
 	if json.Compact(&compact, body) == nil {
 		body = compact.Bytes()
 	}
+	// Remove the token before cutting, so the cut can't split one. Only a
+	// token that the read limit split survives, as the end of what was read;
+	// trimTokenStart removes it in case that end is within the kept text
+	// (which takes a token over a kilobyte long).
 	text := c.scrub(strings.TrimSpace(string(body)))
 	if len(text) > statusBodyLimit {
 		text = strings.ToValidUTF8(text[:statusBodyLimit], "")
 	}
-	se := &StatusError{
-		Method: resp.Request.Method,
-		URL:    resp.Request.URL.Redacted(),
-		Status: resp.StatusCode,
-		Body:   text,
+	return c.trimTokenStart(text)
+}
+
+// trimTokenStart removes the longest end of s that is the start of the
+// token.
+func (c *Client) trimTokenStart(s string) string {
+	for n := min(len(c.token)-1, len(s)); n > 0; n-- {
+		if strings.HasSuffix(s, c.token[:n]) {
+			return s[:len(s)-n]
+		}
 	}
-	if loc, err := resp.Location(); err == nil {
-		se.Location = loc.Redacted()
-	} else if !errors.Is(err, http.ErrNoLocation) {
-		se.Location = "an invalid Location"
+	return s
+}
+
+// redirectBase is the PAPERLESS_URL that would have avoided redirecting req
+// to loc: loc without the part of req's URL that follows PAPERLESS_URL. It is
+// "" when loc doesn't end with that part, as for a redirect to a login page.
+func (c *Client) redirectBase(req *http.Request, loc *url.URL) string {
+	if req == nil {
+		return ""
 	}
-	return se
+	rest, ok := strings.CutPrefix(req.URL.String(), c.base)
+	if !ok || rest == "" {
+		return ""
+	}
+	base, ok := strings.CutSuffix(loc.Redacted(), rest)
+	if !ok || base == "" {
+		return ""
+	}
+	return base
 }
 
 // scrub replaces the token in s.
@@ -127,14 +196,19 @@ type StatusError struct {
 	Method string
 	URL    string
 	Status int
-	// Location is where a redirect pointed, if the response had one.
+	// Location is where a redirect pointed, if it had a valid Location.
 	Location string
 	// Body is the start of the response body, with the token removed.
 	Body string
+
+	suggest string // the PAPERLESS_URL a redirect suggests, if any
 }
 
 func (e *StatusError) Error() string {
-	msg := fmt.Sprintf("%s %s: %d %s", e.Method, e.URL, e.Status, http.StatusText(e.Status))
+	msg := fmt.Sprintf("%d %s", e.Status, http.StatusText(e.Status))
+	if e.Method != "" || e.URL != "" {
+		msg = e.Method + " " + e.URL + ": " + msg
+	}
 	if hint := e.hint(); hint != "" {
 		msg += " (" + hint + ")"
 	}
@@ -146,8 +220,12 @@ func (e *StatusError) Error() string {
 
 func (e *StatusError) hint() string {
 	switch {
+	case e.Status >= 300 && e.Status < 400 && e.suggest != "":
+		return "redirects to " + e.Location + "; set PAPERLESS_URL to " + e.suggest
 	case e.Status >= 300 && e.Status < 400 && e.Location != "":
-		return "redirects to " + e.Location + "; set PAPERLESS_URL to the URL it redirects to"
+		return "redirects to " + e.Location + "; redirects aren't followed"
+	case e.Status >= 300 && e.Status < 400:
+		return "a redirect without a valid Location; redirects aren't followed"
 	case e.Status == http.StatusUnauthorized:
 		return "PAPERLESS_TOKEN was rejected"
 	case e.Status == http.StatusForbidden:

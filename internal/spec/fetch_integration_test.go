@@ -33,8 +33,8 @@ func TestFetchFromPaperless(t *testing.T) {
 		if !errors.As(err, &se) || se.Status != http.StatusUnauthorized {
 			t.Fatalf("Fetch() = %v, want a 401 StatusError", err)
 		}
-		if !strings.Contains(err.Error(), "PAPERLESS_TOKEN was rejected") {
-			t.Errorf("error lacks the token hint: %v", err)
+		if want := `(PAPERLESS_TOKEN was rejected): {"detail":"Invalid token."}`; !strings.HasSuffix(err.Error(), want) {
+			t.Errorf("error = %q, want it to end with the hint and paperless's compacted body %q", err, want)
 		}
 	})
 
