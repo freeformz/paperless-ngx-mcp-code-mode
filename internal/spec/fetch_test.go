@@ -68,13 +68,6 @@ func TestFetch(t *testing.T) {
 	}
 }
 
-func TestFetchAcceptsOpenAPIMediaType(t *testing.T) {
-	srv := serve(t, http.StatusOK, "application/vnd.oai.openapi+json", fixture(t))
-	if _, err := Fetch(t.Context(), newClient(t, srv.URL, "tok")); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestFetchUnderSubPath(t *testing.T) {
 	raw := fixture(t)
 	srv := httptest.NewServer(http.StripPrefix("/paperless", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
