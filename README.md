@@ -29,7 +29,7 @@ return { tagged: ids.length };
 go install github.com/freeformz/paperless-ngx-mcp-code-mode/cmd/paperless-ngx-mcp-code-mode@latest
 ```
 
-The binary doesn't do much yet: `--version` and `--help` work, and the MCP server lands with [#8](https://github.com/freeformz/paperless-ngx-mcp-code-mode/issues/8).
+The binary doesn't do much yet. `paperless-ngx-mcp-code-mode mcp` checks the configuration, fetches your instance's API schema (which also checks the token and that the instance supports API version 10), logs what it got to stderr and exits. Any problem exits non-zero with a message saying what to fix. The MCP server itself lands with [#8](https://github.com/freeformz/paperless-ngx-mcp-code-mode/issues/8).
 
 ## How it works
 

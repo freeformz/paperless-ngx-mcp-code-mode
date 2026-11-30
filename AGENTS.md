@@ -40,9 +40,10 @@ go test ./internal/spec -run TestName   # run a single test
 
 ## Layout
 
-- `cmd/paperless-ngx-mcp-code-mode/` holds the cobra CLI. `main` only calls `run()`, which is the part the tests cover. The `mcp` subcommand arrives with #8.
+- `cmd/paperless-ngx-mcp-code-mode/` holds the cobra CLI. `main` only calls `run()`, which is the part the tests cover. `mcp` parses the config and fetches the schema; it is a stub until the server arrives with #8.
 - `internal/` holds the packages below. Each one is created by the issue that needs it, so there are no empty placeholders:
   - `config`: the env config, built on caarlos0/env, with self-validating field types
+  - `paperless`: the HTTP client: token and pinned API version on every request, no token on cross-origin redirects or in errors (#4)
   - `spec`: schema fetch, the normalized model, `.d.ts` generation and the disk cache (#4–#7)
   - `server`: the MCP stdio server and its tools (#8)
   - `search`: the bleve index (#9)
