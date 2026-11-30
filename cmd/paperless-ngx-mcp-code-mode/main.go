@@ -24,17 +24,16 @@ import (
 var version = "dev"
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Environ(), os.Stdout, os.Stderr))
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
-// run executes the CLI with args and environ (in os.Environ form) and
-// returns the process exit code.
-func run(args, environ []string, stdout, stderr io.Writer) int {
+// run executes the CLI with args and returns the process exit code.
+func run(args []string, stdout, stderr io.Writer) int {
 	cmd := rootCmd()
 	cmd.SetArgs(args)
 	cmd.SetOut(stdout)
 	cmd.SetErr(stderr)
-	if err := cmd.ExecuteContext(withEnviron(context.Background(), environ)); err != nil {
+	if err := cmd.Execute(); err != nil {
 		return 1
 	}
 	return 0
@@ -86,30 +85,19 @@ func logger(cmd *cobra.Command) *slog.Logger {
 	return slog.New(slog.NewTextHandler(cmd.ErrOrStderr(), nil))
 }
 
-// The context keys for the environment run was given and the configuration
-// loadConfig parsed from it.
-type (
-	environKey struct{}
-	configKey  struct{}
-)
-
-// withEnviron returns ctx holding environ (in os.Environ form), for
-// loadConfig.
-func withEnviron(ctx context.Context, environ []string) context.Context {
-	return context.WithValue(ctx, environKey{}, environ)
-}
+// configKey is the context key for the configuration loadConfig parsed.
+type configKey struct{}
 
 // loadConfig is the PreRunE of every command that needs the configuration.
-// It parses the configuration from the environment in cmd's context, warns
-// about unknown PAPERLESS_MCP_* variables, and stores the configuration in
-// cmd's context for RunE to read with configFrom.
+// It parses the configuration from the environment, warns about unknown
+// PAPERLESS_MCP_* variables, and stores the configuration in cmd's context
+// for RunE to read with configFrom.
 func loadConfig(cmd *cobra.Command, _ []string) error {
-	environ, _ := cmd.Context().Value(environKey{}).([]string)
-	cfg, err := env.ParseAsWithOptions[config.Config](env.Options{Environment: env.ToMap(environ)})
+	cfg, err := env.ParseAs[config.Config]()
 	if err != nil {
 		return configError(err)
 	}
-	unknown, err := config.UnknownKeys(environ)
+	unknown, err := config.UnknownKeys(os.Environ())
 	if err != nil {
 		return err
 	}

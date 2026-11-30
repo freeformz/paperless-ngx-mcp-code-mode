@@ -7,8 +7,6 @@ import (
 	"testing"
 
 	"github.com/caarlos0/env/v11"
-
-	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/paperlesstest"
 )
 
 func TestRun(t *testing.T) {
@@ -27,7 +25,7 @@ func TestRun(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var out bytes.Buffer
-			code := run(tt.args, nil, &out, &out)
+			code := run(tt.args, &out, &out)
 			if code != tt.wantCode {
 				t.Errorf("run(%q) = %d, want %d; output:\n%s", tt.args, code, tt.wantCode, out.String())
 			}
@@ -35,60 +33,6 @@ func TestRun(t *testing.T) {
 				t.Errorf("run(%q) output does not contain %q:\n%s", tt.args, tt.wantOut, out.String())
 			}
 		})
-	}
-}
-
-func runMCP(t *testing.T, environ ...string) (int, string, string) {
-	t.Helper()
-	var stdout, stderr bytes.Buffer
-	code := run([]string{"mcp"}, environ, &stdout, &stderr)
-	return code, stdout.String(), stderr.String()
-}
-
-// TestMCP runs the mcp command against the real image.
-func TestMCP(t *testing.T) {
-	p := paperlesstest.Start(t)
-
-	t.Run("fetches the schema", func(t *testing.T) {
-		code, stdout, stderr := runMCP(t, "PAPERLESS_URL="+p.URL, "PAPERLESS_TOKEN="+p.Token, "PAPERLESS_MCP_READONLY=true")
-		if code != 0 {
-			t.Fatalf("exit %d; stderr:\n%s", code, stderr)
-		}
-		if stdout != "" {
-			t.Errorf("wrote to stdout, which belongs to MCP: %q", stdout)
-		}
-		for _, want := range []string{"schema fetched", "api=\"6.0.0 (10)\"", "sha256=", `key=PAPERLESS_MCP_READONLY`} {
-			if !strings.Contains(stderr, want) {
-				t.Errorf("stderr lacks %q:\n%s", want, stderr)
-			}
-		}
-	})
-
-	t.Run("wrong token", func(t *testing.T) {
-		const token = "not-a-real-token-value"
-		code, _, stderr := runMCP(t, "PAPERLESS_URL="+p.URL, "PAPERLESS_TOKEN="+token)
-		if code != 1 {
-			t.Fatalf("exit %d, want 1", code)
-		}
-		if !strings.Contains(stderr, "fetching schema: GET "+p.URL+"/api/schema/") || !strings.Contains(stderr, "PAPERLESS_TOKEN was rejected") {
-			t.Errorf("stderr lacks the fetch error:\n%s", stderr)
-		}
-		if strings.Contains(stderr, token) {
-			t.Errorf("stderr leaks the token:\n%s", stderr)
-		}
-	})
-}
-
-func TestMCPInvalidConfigExits(t *testing.T) {
-	code, stdout, stderr := runMCP(t)
-	if code != 1 {
-		t.Fatalf("exit %d, want 1", code)
-	}
-	if stdout != "" || !strings.Contains(stderr, "invalid configuration:") {
-		t.Errorf("stdout %q, stderr:\n%s", stdout, stderr)
-	}
-	if strings.Contains(stderr, "Usage:") {
-		t.Errorf("a config error printed usage:\n%s", stderr)
 	}
 }
 

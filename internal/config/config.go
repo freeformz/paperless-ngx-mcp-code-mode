@@ -1,7 +1,7 @@
 // Package config holds the server's configuration, read from environment
-// variables. The CLI loads it with env.ParseAsWithOptions[config.Config]
-// from github.com/caarlos0/env/v11, from the environment main passes in;
-// nothing else in the program reads the environment.
+// variables. The CLI's loadConfig hook loads it with
+// env.ParseAs[config.Config]() from github.com/caarlos0/env/v11; nothing else
+// in the program reads the environment.
 //
 // Validation lives in the field types: each one checks its value in
 // UnmarshalText, which env calls for set values and for envDefault values

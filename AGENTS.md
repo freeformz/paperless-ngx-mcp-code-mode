@@ -14,7 +14,7 @@ This is a "code mode" MCP server for Paperless-ngx, written in Go. It has three 
 These are from the PRD. Don't drift from them without updating it.
 
 - **Go**, built with `CGO_ENABLED=0`. MCP uses `github.com/mark3labs/mcp-go` over stdio.
-- **Configuration:** all environment handling goes through `github.com/caarlos0/env` (v11), into `internal/config.Config`. `main` passes `os.Environ()` to `run`, which puts it in the command context. Each command that needs the config sets `PreRunE: loadConfig`, which parses it once with `env.ParseAsWithOptions` and stores it in the context; `RunE` reads it with `configFrom(cmd.Context())`. Nothing else may call `os.Getenv`.
+- **Configuration:** all environment handling goes through `github.com/caarlos0/env` (v11), into `internal/config.Config`. Each command that needs the config sets `PreRunE: loadConfig`, which parses it once from the environment with `env.ParseAs` and stores it in the command's context; `RunE` reads it with `configFrom(cmd.Context())`. Nothing else may call `os.Getenv`.
   - Each field's type validates the value in its own `UnmarshalText`. Don't add a `Validate()` function.
   - Config field types must not be structs with exported fields, and must not be slices of structs: env recurses into those as nested config.
   - Test the types themselves. Don't test env, for example by setting variables and calling `env.ParseAs`.
