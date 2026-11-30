@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"os"
 	"strings"
@@ -24,19 +23,10 @@ import (
 var version = "dev"
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
-}
-
-// run executes the CLI with args and returns the process exit code.
-func run(args []string, stdout, stderr io.Writer) int {
-	cmd := rootCmd()
-	cmd.SetArgs(args)
-	cmd.SetOut(stdout)
-	cmd.SetErr(stderr)
-	if err := cmd.Execute(); err != nil {
-		return 1
+	if err := rootCmd().Execute(); err != nil {
+		// cobra has already printed the error.
+		os.Exit(1)
 	}
-	return 0
 }
 
 func rootCmd() *cobra.Command {
