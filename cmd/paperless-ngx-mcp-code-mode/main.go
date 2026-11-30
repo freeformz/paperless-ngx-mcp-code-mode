@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -29,17 +30,17 @@ func main() {
 // run executes the CLI with args and environ (in os.Environ form) and
 // returns the process exit code.
 func run(args, environ []string, stdout, stderr io.Writer) int {
-	cmd := rootCmd(environ)
+	cmd := rootCmd()
 	cmd.SetArgs(args)
 	cmd.SetOut(stdout)
 	cmd.SetErr(stderr)
-	if err := cmd.Execute(); err != nil {
+	if err := cmd.ExecuteContext(withEnviron(context.Background(), environ)); err != nil {
 		return 1
 	}
 	return 0
 }
 
-func rootCmd(environ []string) *cobra.Command {
+func rootCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "paperless-ngx-mcp-code-mode",
 		Short: "Code-mode MCP server for Paperless-ngx",
@@ -47,12 +48,11 @@ func rootCmd(environ []string) *cobra.Command {
 			"It exposes the entire REST API through three tools: search, describe and execute.",
 	}
 	cmd.Version = version
-	cmd.AddCommand(mcpCmd(environ))
+	cmd.AddCommand(mcpCmd())
 	return cmd
 }
 
-func mcpCmd(environ []string) *cobra.Command {
-	var cfg config.Config
+func mcpCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "mcp",
 		Short: "Run the MCP server over stdio",
@@ -60,11 +60,12 @@ func mcpCmd(environ []string) *cobra.Command {
 			"see the README. For now it checks the configuration, fetches the schema and exits.",
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
-		PreRunE: func(cmd *cobra.Command, _ []string) (err error) {
-			cfg, err = loadConfig(environ, logger(cmd))
-			return err
-		},
+		PreRunE:      loadConfig,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			cfg, err := configFrom(cmd.Context())
+			if err != nil {
+				return err
+			}
 			log := logger(cmd)
 			client := paperless.New(cfg.URL, cfg.Token, cfg.HTTPTimeout.D())
 			schema, err := spec.Fetch(cmd.Context(), client)
@@ -85,22 +86,48 @@ func logger(cmd *cobra.Command) *slog.Logger {
 	return slog.New(slog.NewTextHandler(cmd.ErrOrStderr(), nil))
 }
 
-// loadConfig parses the configuration from environ (in os.Environ form) and
-// warns about unknown PAPERLESS_MCP_* variables. Commands that need the
-// configuration call it from their PreRunE.
-func loadConfig(environ []string, log *slog.Logger) (config.Config, error) {
+// The context keys for the environment run was given and the configuration
+// loadConfig parsed from it.
+type (
+	environKey struct{}
+	configKey  struct{}
+)
+
+// withEnviron returns ctx holding environ (in os.Environ form), for
+// loadConfig.
+func withEnviron(ctx context.Context, environ []string) context.Context {
+	return context.WithValue(ctx, environKey{}, environ)
+}
+
+// loadConfig is the PreRunE of every command that needs the configuration.
+// It parses the configuration from the environment in cmd's context, warns
+// about unknown PAPERLESS_MCP_* variables, and stores the configuration in
+// cmd's context for RunE to read with configFrom.
+func loadConfig(cmd *cobra.Command, _ []string) error {
+	environ, _ := cmd.Context().Value(environKey{}).([]string)
 	cfg, err := env.ParseAsWithOptions[config.Config](env.Options{Environment: env.ToMap(environ)})
 	if err != nil {
-		return cfg, configError(err)
+		return configError(err)
 	}
 	unknown, err := config.UnknownKeys(environ)
 	if err != nil {
-		return cfg, err
+		return err
 	}
+	log := logger(cmd)
 	for _, key := range unknown {
 		log.Warn("ignoring unknown variable; is it a typo?", "key", key)
 	}
-	return cfg, nil
+	cmd.SetContext(context.WithValue(cmd.Context(), configKey{}, &cfg))
+	return nil
+}
+
+// configFrom returns the configuration loadConfig stored in ctx.
+func configFrom(ctx context.Context) (config.Config, error) {
+	cfg, ok := ctx.Value(configKey{}).(*config.Config)
+	if !ok {
+		return config.Config{}, errors.New("no configuration in the context; the command needs PreRunE: loadConfig")
+	}
+	return *cfg, nil
 }
 
 // configError lists every configuration problem env found, one per line.

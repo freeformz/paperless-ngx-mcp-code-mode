@@ -225,7 +225,7 @@ api.documents_partial_update(params: { id: number }, body: PatchedDocumentReques
 
 All configuration comes from environment variables. [caarlos0/env](https://github.com/caarlos0/env) (v11) parses them into a single `Config` struct in `internal/config`, and nothing else reads the environment.
 
-**No separate validation step.** Each field has its own small type that checks the value in `UnmarshalText`. env calls that method for set values and for `envDefault` values alike. As a result, an invalid configuration fails inside `env.ParseAsWithOptions[config.Config]`, which each command that needs the config calls once in its cobra `PreRunE` on the environment `main` passes in, and every bad field is reported together.
+**No separate validation step.** Each field has its own small type that checks the value in `UnmarshalText`. env calls that method for set values and for `envDefault` values alike. As a result, an invalid configuration fails inside `env.ParseAsWithOptions[config.Config]`, which the `loadConfig` hook (the cobra `PreRunE` of each command that needs the config) calls once on the environment `main` passes in, storing the result in the command's context, and every bad field is reported together.
 
 A variable that is set but empty counts as unset.
 
