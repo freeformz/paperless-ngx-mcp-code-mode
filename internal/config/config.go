@@ -1,11 +1,11 @@
 // Package config holds the server's configuration, read from environment
-// variables. Load it with env.ParseAs[config.Config]() from
-// github.com/caarlos0/env/v11; nothing else in the program reads the
-// environment.
+// variables. The CLI loads it with env.ParseAsWithOptions[config.Config]
+// from github.com/caarlos0/env/v11, from the environment main passes in;
+// nothing else in the program reads the environment.
 //
 // Validation lives in the field types: each one checks its value in
 // UnmarshalText, which env calls for set values and for envDefault values
-// alike, so an invalid configuration fails inside env.ParseAs. A variable
+// alike, so an invalid configuration fails inside env's parse. A variable
 // that is set but empty counts as unset.
 //
 // Field types must not be struct kinds with exported fields, and slices must
@@ -13,6 +13,7 @@
 package config
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -53,12 +54,12 @@ const keyPrefix = "PAPERLESS_MCP_"
 
 // UnknownKeys returns the sorted names of the PAPERLESS_MCP_* variables in
 // environ (in os.Environ form, KEY=value) that Config doesn't read. They are
-// usually typos, which would otherwise be ignored silently.
-func UnknownKeys(environ []string) []string {
+// usually typos, which would otherwise be ignored silently. The error is
+// only possible if Config's env tags are malformed.
+func UnknownKeys(environ []string) ([]string, error) {
 	params, err := env.GetFieldParams(&Config{})
 	if err != nil {
-		// Config's tags are fixed at compile time, and the tests read them.
-		panic("config: reading Config's env tags: " + err.Error())
+		return nil, fmt.Errorf("reading Config's env tags: %w", err)
 	}
 	known := make(map[string]bool, len(params))
 	for _, p := range params {
@@ -72,5 +73,5 @@ func UnknownKeys(environ []string) []string {
 		}
 	}
 	slices.Sort(unknown)
-	return slices.Compact(unknown)
+	return slices.Compact(unknown), nil
 }

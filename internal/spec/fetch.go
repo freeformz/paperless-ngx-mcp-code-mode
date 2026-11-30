@@ -71,7 +71,9 @@ func fetch(ctx context.Context, c *paperless.Client, url string) (*Schema, error
 	}
 	defer resp.Body.Close()
 
-	if mt, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type")); mt != "application/json" {
+	// drf-spectacular serves the schema as application/json for our Accept
+	// header, and as application/vnd.oai.openapi+json for others.
+	if mt, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type")); mt != "application/json" && !strings.HasSuffix(mt, "+json") {
 		return nil, fmt.Errorf("response is %q, not JSON", resp.Header.Get("Content-Type"))
 	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxSchemaBytes+1))

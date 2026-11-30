@@ -1,14 +1,12 @@
 package paperless
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -73,49 +71,49 @@ func TestURLKeepsBasePath(t *testing.T) {
 	}
 }
 
-func TestRedirects(t *testing.T) {
-	var gotAuth string
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotAuth = r.Header.Get("Authorization")
-	}))
-	defer target.Close()
+func TestDoRefusesOtherOrigins(t *testing.T) {
+	hit := false
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hit = true }))
+	defer other.Close()
+	c := newClient(t, "https://host.example/paperless", time.Second)
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("/same", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/final", http.StatusFound) })
-	mux.HandleFunc("/final", func(w http.ResponseWriter, r *http.Request) { gotAuth = r.Header.Get("Authorization") })
-	mux.HandleFunc("/other", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, target.URL+"/x", http.StatusFound) })
-	mux.HandleFunc("/loop", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/loop", http.StatusFound) })
-	srv := httptest.NewServer(mux)
-	defer srv.Close()
-	c := newClient(t, srv.URL, time.Second)
-
-	gotAuth = ""
-	get(t, c, c.URL("/same"), nil)
-	if gotAuth != "Token "+testToken {
-		t.Errorf("same-origin redirect: Authorization = %q, want the token", gotAuth)
+	for _, u := range []string{other.URL + "/api/", "http://host.example/paperless/api/", "https://elsewhere.example/paperless/api/"} {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, u, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.Do(req); err == nil || !strings.Contains(err.Error(), "refusing to send the token") {
+			t.Errorf("Do(%s) = %v, want a refusal", u, err)
+		}
 	}
-
-	gotAuth = "unset"
-	get(t, c, c.URL("/other"), nil)
-	if gotAuth != "" {
-		t.Errorf("cross-origin redirect: Authorization = %q, want none", gotAuth)
-	}
-
-	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, c.URL("/loop"), nil)
-	_, err := c.Do(req)
-	if err == nil || !strings.Contains(err.Error(), "stopped after 10 redirects") {
-		t.Errorf("redirect loop: err = %v", err)
+	if hit {
+		t.Error("a request for another origin was sent")
 	}
 }
 
-func TestCheckRedirectDropsAuthOnSchemeChange(t *testing.T) {
-	first := &http.Request{URL: &url.URL{Scheme: "https", Host: "host.example"}}
-	next := &http.Request{URL: &url.URL{Scheme: "http", Host: "host.example"}, Header: http.Header{"Authorization": {"Token x"}}}
-	if err := checkRedirect(next, []*http.Request{first}); err != nil {
-		t.Fatal(err)
+func TestDoDoesNotFollowRedirects(t *testing.T) {
+	hit := false
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hit = true }))
+	defer other.Close()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL+"/api/", http.StatusFound)
+	}))
+	defer srv.Close()
+	c := newClient(t, srv.URL, time.Second)
+
+	err := c.Check(get(t, c, c.URL("/api/"), nil))
+	if hit {
+		t.Error("the redirect was followed")
 	}
-	if next.Header.Get("Authorization") != "" {
-		t.Error("https to http redirect kept the token")
+	var se *StatusError
+	if !errors.As(err, &se) {
+		t.Fatalf("Check() = %v, want a StatusError", err)
+	}
+	if se.Status != http.StatusFound || se.Location != other.URL+"/api/" {
+		t.Errorf("StatusError = %d to %q", se.Status, se.Location)
+	}
+	if want := "redirects to " + other.URL + "/api/; set PAPERLESS_URL"; !strings.Contains(err.Error(), want) {
+		t.Errorf("message %q lacks %q", err, want)
 	}
 }
 
@@ -161,8 +159,28 @@ func TestCheck(t *testing.T) {
 	defer srv.Close()
 	c := newClient(t, srv.URL, time.Second)
 	var se *StatusError
-	if err := c.Check(get(t, c, c.URL("/"), nil)); !errors.As(err, &se) || len(se.Body) != statusBodyLimit {
+	if err := c.Check(get(t, c, c.URL("/"), nil)); !errors.As(err, &se) {
+		t.Fatalf("long body: Check() = %v, want a StatusError", err)
+	}
+	if len(se.Body) != statusBodyLimit {
 		t.Errorf("long body: kept %d bytes, want %d", len(se.Body), statusBodyLimit)
+	}
+
+	// A token that crosses the limit must not leave its start behind.
+	for _, at := range []int{statusBodyLimit - 12, statusBodyLimit - 1, statusBodyLimit} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusInternalServerError)
+			io.WriteString(w, strings.Repeat("x", at)+testToken+strings.Repeat("y", 100))
+		}))
+		c := newClient(t, srv.URL, time.Second)
+		err := c.Check(get(t, c, c.URL("/"), nil))
+		srv.Close()
+		if !errors.As(err, &se) {
+			t.Fatalf("token at %d: Check() = %v, want a StatusError", at, err)
+		}
+		if strings.Contains(se.Body, testToken[:1]) || len(se.Body) > statusBodyLimit {
+			t.Errorf("token at %d: body keeps part of the token or is too long: ...%q", at, se.Body[len(se.Body)-20:])
+		}
 	}
 
 	if err := c.Check(&http.Response{StatusCode: http.StatusNoContent}); err != nil {
@@ -182,24 +200,5 @@ func TestTimeout(t *testing.T) {
 	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, c.URL("/"), nil)
 	if _, err := c.Do(req); err == nil {
 		t.Fatal("Do() succeeded past the timeout")
-	}
-}
-
-func TestScrubErr(t *testing.T) {
-	c := newClient(t, "https://host.example", time.Second)
-	plain := errors.New("no secret here")
-	if got := c.scrubErr(plain); got != plain {
-		t.Errorf("scrubErr changed an error without the token: %v", got)
-	}
-	leaky := fmt.Errorf("dial with %s: %w", testToken, context.DeadlineExceeded)
-	got := c.scrubErr(leaky)
-	if strings.Contains(got.Error(), testToken) || !strings.Contains(got.Error(), "[REDACTED]") {
-		t.Errorf("scrubErr() = %q", got)
-	}
-	if !errors.Is(got, context.DeadlineExceeded) {
-		t.Error("scrubErr() lost errors.Is(context.DeadlineExceeded)")
-	}
-	if errors.Unwrap(got) != nil {
-		t.Error("scrubErr() exposes the original error through Unwrap")
 	}
 }

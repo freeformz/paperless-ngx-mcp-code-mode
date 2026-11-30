@@ -18,7 +18,10 @@ func TestUnknownKeys(t *testing.T) {
 		"PAPERLESS_MCP_NOVALUE",
 		"PAPERLESS_OTHER=ignored: no PAPERLESS_MCP_ prefix",
 	}
-	got := UnknownKeys(environ)
+	got, err := UnknownKeys(environ)
+	if err != nil {
+		t.Fatal(err)
+	}
 	want := []string{"PAPERLESS_MCP_EXEC_MEMROY", "PAPERLESS_MCP_NOVALUE", "PAPERLESS_MCP_READONLY"}
 	if !slices.Equal(got, want) {
 		t.Errorf("UnknownKeys() = %q, want %q", got, want)
@@ -41,7 +44,11 @@ func TestUnknownKeysAcceptsEveryConfigKey(t *testing.T) {
 	for _, k := range keys {
 		environ = append(environ, k+"=x")
 	}
-	if got := UnknownKeys(environ); len(got) != 0 {
+	got, err := UnknownKeys(environ)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 0 {
 		t.Errorf("UnknownKeys() flagged documented keys: %q", got)
 	}
 }

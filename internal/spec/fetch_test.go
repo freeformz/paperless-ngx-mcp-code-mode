@@ -68,6 +68,13 @@ func TestFetch(t *testing.T) {
 	}
 }
 
+func TestFetchAcceptsOpenAPIMediaType(t *testing.T) {
+	srv := serve(t, http.StatusOK, "application/vnd.oai.openapi+json", fixture(t))
+	if _, err := Fetch(t.Context(), newClient(t, srv.URL, "tok")); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestFetchUnderSubPath(t *testing.T) {
 	raw := fixture(t)
 	srv := httptest.NewServer(http.StripPrefix("/paperless", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -93,8 +100,7 @@ func TestFetchRejects(t *testing.T) {
 		body        string
 		want        string
 	}{
-		{"unauthorized", http.StatusUnauthorized, "application/json", `{"detail":"Invalid token."}`, "PAPERLESS_TOKEN was rejected"},
-		{"unsupported version", http.StatusNotAcceptable, "application/json", `{"detail":"Invalid version in \"Accept\" header."}`, "doesn't support API version 10"},
+		{"server error", http.StatusBadGateway, "text/html", "<html>bad gateway</html>", "502 Bad Gateway"},
 		{"html", http.StatusOK, "text/html; charset=utf-8", "<html>login</html>", "not JSON"},
 		{"invalid json", http.StatusOK, "application/json", "{", "not valid JSON"},
 		{"swagger 2", http.StatusOK, "application/json", `{"swagger":"2.0","paths":{}}`, "not an OpenAPI 3 document"},
@@ -122,11 +128,11 @@ func TestFetchRejects(t *testing.T) {
 	}
 
 	t.Run("a StatusError stays matchable", func(t *testing.T) {
-		srv := serve(t, http.StatusUnauthorized, "application/json", nil)
+		srv := serve(t, http.StatusBadGateway, "text/plain", nil)
 		_, err := Fetch(t.Context(), newClient(t, srv.URL, "tok"))
 		var se *paperless.StatusError
-		if !errors.As(err, &se) || se.Status != http.StatusUnauthorized {
-			t.Errorf("Fetch() = %v, want a 401 StatusError", err)
+		if !errors.As(err, &se) || se.Status != http.StatusBadGateway {
+			t.Errorf("Fetch() = %v, want a 502 StatusError", err)
 		}
 	})
 

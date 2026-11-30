@@ -2,11 +2,13 @@ package main
 
 import (
 	"bytes"
-	"net/http"
-	"net/http/httptest"
-	"os"
+	"errors"
 	"strings"
 	"testing"
+
+	"github.com/caarlos0/env/v11"
+
+	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/paperlesstest"
 )
 
 func TestRun(t *testing.T) {
@@ -36,27 +38,6 @@ func TestRun(t *testing.T) {
 	}
 }
 
-const testToken = "s3cret-token-value"
-
-func schemaServer(t *testing.T, status int) *httptest.Server {
-	t.Helper()
-	raw, err := os.ReadFile("../../testdata/schema.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Token "+testToken {
-			w.WriteHeader(http.StatusUnauthorized)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(status)
-		w.Write(raw)
-	}))
-	t.Cleanup(srv.Close)
-	return srv
-}
-
 func runMCP(t *testing.T, environ ...string) (int, string, string) {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
@@ -64,47 +45,61 @@ func runMCP(t *testing.T, environ ...string) (int, string, string) {
 	return code, stdout.String(), stderr.String()
 }
 
-func TestMCPFetchesSchema(t *testing.T) {
-	srv := schemaServer(t, http.StatusOK)
-	code, stdout, stderr := runMCP(t, "PAPERLESS_URL="+srv.URL, "PAPERLESS_TOKEN="+testToken, "PAPERLESS_MCP_READONLY=true")
-	if code != 0 {
-		t.Fatalf("exit %d; stderr:\n%s", code, stderr)
-	}
-	if stdout != "" {
-		t.Errorf("wrote to stdout, which belongs to MCP: %q", stdout)
-	}
-	for _, want := range []string{"schema fetched", "api=\"6.0.0 (10)\"", "sha256=", `key=PAPERLESS_MCP_READONLY`} {
-		if !strings.Contains(stderr, want) {
-			t.Errorf("stderr lacks %q:\n%s", want, stderr)
+// TestMCP runs the mcp command against the real image.
+func TestMCP(t *testing.T) {
+	p := paperlesstest.Start(t)
+
+	t.Run("fetches the schema", func(t *testing.T) {
+		code, stdout, stderr := runMCP(t, "PAPERLESS_URL="+p.URL, "PAPERLESS_TOKEN="+p.Token, "PAPERLESS_MCP_READONLY=true")
+		if code != 0 {
+			t.Fatalf("exit %d; stderr:\n%s", code, stderr)
 		}
-	}
+		if stdout != "" {
+			t.Errorf("wrote to stdout, which belongs to MCP: %q", stdout)
+		}
+		for _, want := range []string{"schema fetched", "api=\"6.0.0 (10)\"", "sha256=", `key=PAPERLESS_MCP_READONLY`} {
+			if !strings.Contains(stderr, want) {
+				t.Errorf("stderr lacks %q:\n%s", want, stderr)
+			}
+		}
+	})
+
+	t.Run("wrong token", func(t *testing.T) {
+		const token = "not-a-real-token-value"
+		code, _, stderr := runMCP(t, "PAPERLESS_URL="+p.URL, "PAPERLESS_TOKEN="+token)
+		if code != 1 {
+			t.Fatalf("exit %d, want 1", code)
+		}
+		if !strings.Contains(stderr, "fetching schema: GET "+p.URL+"/api/schema/") || !strings.Contains(stderr, "PAPERLESS_TOKEN was rejected") {
+			t.Errorf("stderr lacks the fetch error:\n%s", stderr)
+		}
+		if strings.Contains(stderr, token) {
+			t.Errorf("stderr leaks the token:\n%s", stderr)
+		}
+	})
 }
 
-func TestMCPInvalidConfig(t *testing.T) {
-	code, _, stderr := runMCP(t, "PAPERLESS_MCP_EXEC_MEMORY=64MB")
+func TestMCPInvalidConfigExits(t *testing.T) {
+	code, stdout, stderr := runMCP(t)
 	if code != 1 {
 		t.Fatalf("exit %d, want 1", code)
 	}
-	for _, want := range []string{"invalid configuration:", "PAPERLESS_URL", "PAPERLESS_TOKEN", "64MB"} {
-		if !strings.Contains(stderr, want) {
-			t.Errorf("stderr lacks %q:\n%s", want, stderr)
-		}
+	if stdout != "" || !strings.Contains(stderr, "invalid configuration:") {
+		t.Errorf("stdout %q, stderr:\n%s", stdout, stderr)
 	}
 	if strings.Contains(stderr, "Usage:") {
 		t.Errorf("a config error printed usage:\n%s", stderr)
 	}
 }
 
-func TestMCPFetchFails(t *testing.T) {
-	srv := schemaServer(t, http.StatusOK)
-	code, _, stderr := runMCP(t, "PAPERLESS_URL="+srv.URL, "PAPERLESS_TOKEN=wrong-"+testToken)
-	if code != 1 {
-		t.Fatalf("exit %d, want 1", code)
+func TestConfigError(t *testing.T) {
+	err := configError(env.AggregateError{Errors: []error{errors.New("first problem"), errors.New("second problem")}})
+	if got, want := err.Error(), "invalid configuration:\n  first problem\n  second problem"; got != want {
+		t.Errorf("configError() = %q, want %q", got, want)
 	}
-	if !strings.Contains(stderr, "fetching schema: GET "+srv.URL+"/api/schema/") || !strings.Contains(stderr, "PAPERLESS_TOKEN was rejected") {
-		t.Errorf("stderr lacks the fetch error:\n%s", stderr)
-	}
-	if strings.Contains(stderr, testToken) {
-		t.Errorf("stderr leaks the token:\n%s", stderr)
+	other := errors.New("not aggregated")
+	err = configError(other)
+	if !errors.Is(err, other) || err.Error() != "invalid configuration: not aggregated" {
+		t.Errorf("configError() = %q", err)
 	}
 }

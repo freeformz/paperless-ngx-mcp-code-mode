@@ -52,6 +52,7 @@ func rootCmd(environ []string) *cobra.Command {
 }
 
 func mcpCmd(environ []string) *cobra.Command {
+	var cfg config.Config
 	return &cobra.Command{
 		Use:   "mcp",
 		Short: "Run the MCP server over stdio",
@@ -59,18 +60,12 @@ func mcpCmd(environ []string) *cobra.Command {
 			"see the README. For now it checks the configuration, fetches the schema and exits.",
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
+		PreRunE: func(cmd *cobra.Command, _ []string) (err error) {
+			cfg, err = loadConfig(environ, logger(cmd))
+			return err
+		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			// stdout belongs to the MCP protocol, so logs go to stderr.
-			log := slog.New(slog.NewTextHandler(cmd.ErrOrStderr(), nil))
-
-			cfg, err := env.ParseAsWithOptions[config.Config](env.Options{Environment: env.ToMap(environ)})
-			if err != nil {
-				return configError(err)
-			}
-			for _, key := range config.UnknownKeys(environ) {
-				log.Warn("ignoring unknown variable; is it a typo?", "key", key)
-			}
-
+			log := logger(cmd)
 			client := paperless.New(cfg.URL, cfg.Token, cfg.HTTPTimeout.D())
 			schema, err := spec.Fetch(cmd.Context(), client)
 			if err != nil {
@@ -83,6 +78,29 @@ func mcpCmd(environ []string) *cobra.Command {
 			return nil
 		},
 	}
+}
+
+// logger logs to the command's stderr: stdout belongs to the MCP protocol.
+func logger(cmd *cobra.Command) *slog.Logger {
+	return slog.New(slog.NewTextHandler(cmd.ErrOrStderr(), nil))
+}
+
+// loadConfig parses the configuration from environ (in os.Environ form) and
+// warns about unknown PAPERLESS_MCP_* variables. Commands that need the
+// configuration call it from their PreRunE.
+func loadConfig(environ []string, log *slog.Logger) (config.Config, error) {
+	cfg, err := env.ParseAsWithOptions[config.Config](env.Options{Environment: env.ToMap(environ)})
+	if err != nil {
+		return cfg, configError(err)
+	}
+	unknown, err := config.UnknownKeys(environ)
+	if err != nil {
+		return cfg, err
+	}
+	for _, key := range unknown {
+		log.Warn("ignoring unknown variable; is it a typo?", "key", key)
+	}
+	return cfg, nil
 }
 
 // configError lists every configuration problem env found, one per line.
