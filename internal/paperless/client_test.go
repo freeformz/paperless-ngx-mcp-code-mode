@@ -70,11 +70,45 @@ func TestPinVersion(t *testing.T) {
 		"application/pdf":                    "application/pdf; version=10",
 		"application/json; version=999":      "application/json; version=999",
 		"application/json, text/plain;q=0.5": "application/json; version=10, text/plain;q=0.5; version=10",
+		"application/json,":                  "application/json; version=10",
+		" , ":                                Accept,
+		"application/json; Version=9":        "application/json; Version=9",
+		"application/json; api-version=2":    "application/json; api-version=2; version=10",
 	}
 	for in, want := range tests {
 		if got := pinVersion(in); got != want {
 			t.Errorf("pinVersion(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestDoJoinsAcceptLines(t *testing.T) {
+	var got string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { got = r.Header.Get("Accept") }))
+	defer srv.Close()
+	c := newClient(t, srv.URL, time.Second)
+	get(t, c, c.URL("/"), http.Header{"Accept": {"application/json", "text/plain"}})
+	if want := "application/json; version=10, text/plain; version=10"; got != want {
+		t.Errorf("Accept = %q, want %q", got, want)
+	}
+}
+
+func TestHostPort(t *testing.T) {
+	same := [][2]string{
+		{"host.example", "HOST.example:443"},
+		{"host.example", "host.example."},
+		{"[::1]", "[::1]:443"},
+	}
+	for _, p := range same {
+		if a, b := hostPort("https", p[0]), hostPort("https", p[1]); a != b {
+			t.Errorf("hostPort(%q) = %q, hostPort(%q) = %q, want equal", p[0], a, p[1], b)
+		}
+	}
+	if hostPort("https", "host.example") == hostPort("https", "host.example:8443") {
+		t.Error("a different port compared equal")
+	}
+	if hostPort("http", "host.example") == hostPort("https", "host.example") {
+		t.Error("http and https default ports compared equal")
 	}
 }
 
@@ -111,6 +145,16 @@ func TestDoRefusesOtherOrigins(t *testing.T) {
 			t.Errorf("Do(%s) = %v, want a refusal", u, err)
 		}
 	}
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, other.URL+"/api/", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c = newClient(t, other.URL, time.Second)
+	req.Host = "elsewhere.example"
+	if _, err := c.Do(req); err == nil || !strings.Contains(err.Error(), "with Host") {
+		t.Errorf("Do() with another Host = %v, want a refusal", err)
+	}
 	if hit {
 		t.Error("a request for another origin was sent")
 	}
@@ -121,19 +165,19 @@ func TestDoDoesNotFollowRedirects(t *testing.T) {
 	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hit = true }))
 	defer other.Close()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/login-required/" {
-			http.Redirect(w, r, other.URL+"/login", http.StatusFound)
-			return
+		switch r.URL.Path {
+		case "/token-in-location/":
+			http.Redirect(w, r, other.URL+"/login?t="+testToken, http.StatusFound)
+		case "/not-modified/":
+			w.WriteHeader(http.StatusNotModified)
+		default:
+			http.Redirect(w, r, other.URL+"/paperless"+r.URL.RequestURI(), http.StatusMovedPermanently)
 		}
-		http.Redirect(w, r, other.URL+"/paperless"+r.URL.RequestURI(), http.StatusMovedPermanently)
 	}))
 	defer srv.Close()
 	c := newClient(t, srv.URL, time.Second)
 
 	err := c.Check(get(t, c, c.URL("/api/schema/?format=json"), nil))
-	if hit {
-		t.Error("the redirect was followed")
-	}
 	var se *StatusError
 	if !errors.As(err, &se) {
 		t.Fatalf("Check() = %v, want a StatusError", err)
@@ -141,17 +185,22 @@ func TestDoDoesNotFollowRedirects(t *testing.T) {
 	if se.Status != http.StatusMovedPermanently || se.Location != other.URL+"/paperless/api/schema/?format=json" {
 		t.Errorf("StatusError = %d to %q", se.Status, se.Location)
 	}
-	if want := "; set PAPERLESS_URL to " + other.URL + "/paperless)"; !strings.Contains(err.Error(), want) {
+	if want := "redirects to " + se.Location + "; redirects aren't followed"; !strings.Contains(err.Error(), want) {
 		t.Errorf("message %q lacks %q", err, want)
 	}
 
-	// A redirect that doesn't keep the path suggests nothing.
-	err = c.Check(get(t, c, c.URL("/login-required/"), nil))
-	if want := "redirects to " + other.URL + "/login; redirects aren't followed)"; err == nil || !strings.Contains(err.Error(), want) {
-		t.Errorf("Check() = %v, want %q", err, want)
+	err = c.Check(get(t, c, c.URL("/token-in-location/"), nil))
+	if err == nil || strings.Contains(err.Error(), testToken) || !strings.Contains(err.Error(), "/login?t=[REDACTED]") {
+		t.Errorf("Check() = %v, want the token removed from the Location", err)
 	}
+
+	err = c.Check(get(t, c, c.URL("/not-modified/"), nil))
+	if err == nil || strings.Contains(err.Error(), "redirect") {
+		t.Errorf("Check(304) = %v, want no redirect hint", err)
+	}
+
 	if hit {
-		t.Error("the redirect was followed")
+		t.Error("a redirect was followed")
 	}
 }
 
@@ -249,6 +298,23 @@ func TestCheckKeepsTokenOutOfBody(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestCheckBodyText(t *testing.T) {
+	// A body that ends like the token starts is left alone when it was read
+	// in full.
+	if se := statusErr(t, http.StatusNotFound, "not found: "+testToken[:3]); se.Body != "not found: "+testToken[:3] {
+		t.Errorf("short body = %q, want it unchanged", se.Body)
+	}
+	// Invalid UTF-8 inside the token must not hide it from scrubbing.
+	body := testToken[:5] + "\xff" + testToken[5:] + strings.Repeat("x", statusBodyLimit)
+	if se := statusErr(t, http.StatusInternalServerError, body); strings.Contains(se.Body, testToken) {
+		t.Errorf("body keeps a token split by invalid UTF-8: %q", se.Body[:40])
+	}
+	// Non-JSON bodies are put on one line too.
+	if se := statusErr(t, http.StatusBadGateway, "<html>\n  <body>bad\n  gateway</body>\n</html>\n"); se.Body != "<html> <body>bad gateway</body> </html>" {
+		t.Errorf("HTML body = %q, want it on one line", se.Body)
 	}
 }
 

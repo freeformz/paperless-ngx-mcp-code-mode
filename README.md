@@ -39,7 +39,7 @@ The binary doesn't do much yet. `paperless-ngx-mcp-code-mode mcp` checks the con
 
 ## Configuration
 
-Everything is set through environment variables. If a value is invalid, the server doesn't start, and every bad variable is reported at once. A `PAPERLESS_MCP_*` variable the server doesn't recognise produces a warning. The server connects to `PAPERLESS_URL` directly: `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` are ignored. Details are in [PRD §5.5](docs/PRD.md).
+Everything is set through environment variables. If a value is invalid, the server doesn't start, and every bad variable is reported at once. A `PAPERLESS_MCP_*` variable the server doesn't recognise produces a warning. The server connects to `PAPERLESS_URL` directly: `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` are ignored. Details are in [PRD §5.5](docs/PRD.md), and the network rules in §6.
 
 | Variable | Required | Default |
 |---|---|---|
