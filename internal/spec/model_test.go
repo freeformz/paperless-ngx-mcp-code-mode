@@ -1,11 +1,8 @@
 package spec
 
 import (
-	"bytes"
 	"encoding/json"
 	"flag"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -30,22 +27,7 @@ func TestModelGolden(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got = append(got, '\n')
-	if *update {
-		if err := os.MkdirAll(filepath.Dir(goldenOperations), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(goldenOperations, got, 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	want, err := os.ReadFile(goldenOperations)
-	if err != nil {
-		t.Fatalf("%v; run go test ./internal/spec -run TestModelGolden -update", err)
-	}
-	if !bytes.Equal(got, want) {
-		t.Errorf("the model differs from %s; review the change, then run go test ./internal/spec -run TestModelGolden -update", goldenOperations)
-	}
+	checkGolden(t, goldenOperations, append(got, '\n'))
 }
 
 func TestModelFixture(t *testing.T) {

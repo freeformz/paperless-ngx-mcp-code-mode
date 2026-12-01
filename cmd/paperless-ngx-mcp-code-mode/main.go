@@ -46,7 +46,7 @@ func mcpCmd() *cobra.Command {
 		Use:   "mcp",
 		Short: "Run the MCP server over stdio",
 		Long: "Run the MCP server over stdio. It is configured through environment variables; " +
-			"see the README. For now it checks the configuration, fetches the schema and exits.",
+			"see the README. For now it checks the configuration, fetches the schema, builds the operation model and TypeScript declarations, and exits.",
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		PreRunE:      loadConfig,
@@ -72,6 +72,12 @@ func mcpCmd() *cobra.Command {
 				log.Warn("schema normalized", "change", w)
 			}
 			log.Info("operation model built", "operations", len(model.Operations), "schemas", len(model.Schemas))
+
+			dts, err := spec.DTS(model)
+			if err != nil {
+				return fmt.Errorf("generating the TypeScript declarations: %w", err)
+			}
+			log.Info("typescript declarations generated", "bytes", len(dts))
 
 			// The MCP server starts here (#8).
 			return nil
