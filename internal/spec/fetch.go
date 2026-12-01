@@ -26,8 +26,8 @@ const SchemaPath = "/api/schema/?format=json"
 // maxSchemaBytes bounds the schema download. 3.5.1's is about 700KB.
 const maxSchemaBytes = 64 << 20
 
-// Schema is a fetched schema, as served.
-type Schema struct {
+// Document is a fetched schema document, as served.
+type Document struct {
 	// Raw is the response body, byte for byte.
 	Raw []byte
 	// SHA256 is the hex SHA-256 of Raw, the content part of the cache key.
@@ -41,7 +41,7 @@ type Schema struct {
 // Fetch downloads the schema at the client's pinned API version and checks
 // that it is an OpenAPI 3 document for that version. Every error says what
 // was fetched from where.
-func Fetch(ctx context.Context, c *paperless.Client) (*Schema, error) {
+func Fetch(ctx context.Context, c *paperless.Client) (*Document, error) {
 	url := c.URL(SchemaPath)
 	s, err := fetch(ctx, c, url)
 	var se *paperless.StatusError
@@ -57,7 +57,7 @@ func Fetch(ctx context.Context, c *paperless.Client) (*Schema, error) {
 	}
 }
 
-func fetch(ctx context.Context, c *paperless.Client, url string) (*Schema, error) {
+func fetch(ctx context.Context, c *paperless.Client, url string) (*Document, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
@@ -106,7 +106,7 @@ func fetch(ctx context.Context, c *paperless.Client, url string) (*Schema, error
 	}
 
 	sum := sha256.Sum256(raw)
-	return &Schema{
+	return &Document{
 		Raw:         raw,
 		SHA256:      hex.EncodeToString(sum[:]),
 		OpenAPI:     doc.OpenAPI,

@@ -57,12 +57,21 @@ func mcpCmd() *cobra.Command {
 			}
 			log := logger(cmd)
 			client := paperless.New(cfg.URL, cfg.Token, cfg.HTTPTimeout.D())
-			schema, err := spec.Fetch(cmd.Context(), client)
+			doc, err := spec.Fetch(cmd.Context(), client)
 			if err != nil {
 				return err
 			}
-			log.Info("schema fetched", "url", cfg.URL.String(), "openapi", schema.OpenAPI,
-				"api", schema.InfoVersion, "bytes", len(schema.Raw), "sha256", schema.SHA256)
+			log.Info("schema fetched", "url", cfg.URL.String(), "openapi", doc.OpenAPI,
+				"api", doc.InfoVersion, "bytes", len(doc.Raw), "sha256", doc.SHA256)
+
+			model, warnings, err := spec.Build(cmd.Context(), doc.Raw)
+			if err != nil {
+				return fmt.Errorf("building the operation model: %w", err)
+			}
+			for _, w := range warnings {
+				log.Warn("schema normalized", "change", w)
+			}
+			log.Info("operation model built", "operations", len(model.Operations), "schemas", len(model.Schemas))
 
 			// The MCP server starts here (#8).
 			return nil

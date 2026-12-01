@@ -67,15 +67,19 @@ The users are LLM agents: Claude, OpenAI and Google models, running in MCP clien
    - `api.d.ts`: the generated TypeScript declarations (used by `describe`).
    - `index.bleve/`: the persisted bleve index.
 5. If `manifest.json` matches the key, load the cached artifacts and do no processing. Otherwise, process the spec, write it to a temporary directory, and rename that directory into place atomically. A corrupt or unreadable cache is treated as a miss and rebuilt; it never causes a fatal error.
-6. **Normalized operation model** (one record per operation):
+6. **Normalized operation model** (one record per operation), built by `spec.Build` with [kin-openapi](https://github.com/getkin/kin-openapi), which also validates the document. Golden file: `testdata/golden/operations.json`.
    - `operationId`, method, path, tags, summary and description.
-   - Parameters: path, query and header parameters, each with name, location, type, required, enum and description.
-   - Request body: content type (json, multipart or form), with the schema's `$ref`s resolved and cycles cut.
-   - Responses: status codes, and the 2xx schema resolved the same way.
-   - Flags: `isWrite` and `isBinaryResponse`. The spec is unreliable here: `documents_download_retrieve`, for example, declares `application/json`. The flag therefore comes from the spec's 2xx content type combined with a curated overlay. At runtime, any 2xx response whose `Content-Type` is not JSON is also treated as binary.
-   - Same-name path and query parameters are collapsed into one (see 5.4.1).
-   - Pagination: `isPaginated`, detected from DRF's `count/next/previous/results` envelope.
-7. If drf-spectacular generates operationIds that collide or are missing, derive stable names from the method and path, and log a warning.
+   - Parameters: path and query parameters, each with name, location, required, description, style, explode and schema (type, enum and so on). A header or cookie parameter is an error, since the binding can't send one.
+   - Request body: whether it is required, its content types (json, multipart and form all take the same schema in paperless; different schemas are an error), and the schema.
+   - Responses: every status code and content type, with the schema kept for 2xx.
+   - **Schemas refer to components by name.** The model has a `schemas` map of the normalized `components/schemas`, and every schema in an operation names a component (`ref`) instead of inlining it. Cycles therefore can't recurse; consumers such as `describe` and the `.d.ts` inline to a depth limit. A single-element `allOf` around a reference, which is how drf-spectacular adds `nullable` or `readOnly` to one, becomes the reference with those keywords beside it. Properties are ordered by name (kin-openapi doesn't keep the schema's order).
+   - Flags:
+     - `isWrite`: every method but GET, HEAD and OPTIONS. The read-only POST allow-list is separate (5.4).
+     - `isBinaryResponse`: a 2xx response whose content type isn't JSON, or whose schema is `{type: string, format: binary}`. The second rule catches `documents_download_retrieve`, `documents_preview_retrieve` and `documents_thumb_retrieve`, which declare `application/json`, without an overlay. At runtime, any 2xx response whose `Content-Type` is not JSON is also treated as binary.
+     - `isPaginated`: the 2xx schema is a component with DRF's `count`, `next`, `previous` and `results` (an array).
+   - Same-name path and query parameters are collapsed into one (see 5.4.1), with a warning.
+   - **Schema fixes:** before validating, `Build` corrects known mistakes in the paperless schema (`internal/spec/fixes.go`). Each fix links its upstream report, only applies while the mistake is present, and has a test that fails once the fixture no longer needs it.
+7. If drf-spectacular generates operationIds that collide or are missing, derive stable names from the method and path (`get_api_documents_id_notes`), and log a warning. This happens before validation, which rejects shared operationIds.
 
 The schema endpoint sends no `ETag` or `Last-Modified` header (checked on 3.5.1), so conditional requests aren't possible; every startup downloads the full schema (about 700KB) and hashes the body.
 
@@ -267,8 +271,9 @@ The live schema is the source of truth. Wherever the schema disagrees with how p
 - Each mismatch is tracked in this repo's project with the **Upstream** phase.
 
 Known so far, from the 3.5 schema:
-- `documents_download_retrieve`, and probably the preview and thumb endpoints, declare an `application/json` 2xx response, although they actually return file bytes.
+- `documents_download_retrieve`, `documents_preview_retrieve` and `documents_thumb_retrieve` declare an `application/json` 2xx response, although they return file bytes. Their schema is `{type: string, format: binary}`, so `isBinaryResponse` is still right without a workaround.
 - The `documents_notes_*` operations declare `id` as both a path parameter and a query parameter.
+- `MailRuleRequest.action_parameter` and `PatchedMailRuleRequest.action_parameter` have `minLength: 1` and `default: ""`, which makes the document invalid. The serializer lacks `allow_blank=True`, so the API rejects `""` although it returns `""` for a rule created without the field (reproduced on `dev`). `internal/spec/fixes.go` drops the `minLength`. Upstream: [paperless-ngx#14961](https://github.com/paperless-ngx/paperless-ngx/issues/14961).
 
 ## 6. Non-functional requirements
 
@@ -333,5 +338,5 @@ Exit: end-to-end scripts against the mock server, plus a manual smoke test again
 | Models may not know paperless semantics, even with the spec | Short per-operation notes from the overlay. Phase 6 evaluation. |
 | How large typical `describe` output is for big serializers (Document, Workflow) | Depth-limited inlining; tune in phase 1. |
 | POST operations that only read | Explicit allow-list by operationId; document it. |
-| The spec misdeclares some response content types (for example downloads declared as JSON) | Detect binary responses from the `Content-Type` at runtime, plus the overlay. Report upstream (5.7). |
+| The spec misdeclares some response content types (for example downloads declared as JSON) | Their schemas say `format: binary`, which `isBinaryResponse` uses; also detect binary responses from the `Content-Type` at runtime. Report upstream (5.7). |
 | Ergonomics of the positional `(params, body)` call shape for models | Measure in the phase 6 evaluation. The alternative is a single object with a reserved `body` key, which nothing in the spec currently collides with. |
