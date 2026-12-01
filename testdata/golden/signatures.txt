@@ -1,0 +1,1257 @@
+// bulk_edit, depth 0
+/**
+ * Perform a bulk edit operation on a list of documents
+ *
+ * POST /api/documents/bulk_edit/
+ */
+bulk_edit(params: {}, body: BulkEditRequest): Promise<BulkEditDocumentsResult>;
+
+// bulk_edit, depth 1
+/**
+ * Perform a bulk edit operation on a list of documents
+ *
+ * POST /api/documents/bulk_edit/
+ */
+bulk_edit(params: {}, body: {
+  /** @default false */
+  all?: boolean;
+  documents?: number[];
+  excluded_documents?: number[];
+  filters?: {
+    [key: string]: unknown;
+  };
+  /** @default false */
+  from_webui?: boolean;
+  method: MethodEnum;
+  /** @default {} */
+  parameters?: {
+    [key: string]: unknown;
+  };
+}): Promise<{
+  result: string;
+  task_id: string;
+}>;
+
+// bulk_edit, depth 2
+/**
+ * Perform a bulk edit operation on a list of documents
+ *
+ * POST /api/documents/bulk_edit/
+ */
+bulk_edit(params: {}, body: {
+  /** @default false */
+  all?: boolean;
+  documents?: number[];
+  excluded_documents?: number[];
+  filters?: {
+    [key: string]: unknown;
+  };
+  /** @default false */
+  from_webui?: boolean;
+  method: "set_correspondent" | "set_document_type" | "set_storage_path" | "add_tag" | "remove_tag" | "modify_tags" | "modify_custom_fields" | "set_permissions" | "run_workflow" | "delete" | "reprocess" | "rotate" | "merge" | "edit_pdf" | "remove_password" | "split" | "delete_pages";
+  /** @default {} */
+  parameters?: {
+    [key: string]: unknown;
+  };
+}): Promise<{
+  result: string;
+  task_id: string;
+}>;
+
+// documents_download_retrieve, depth 0
+/**
+ * Download the document
+ *
+ * GET /api/documents/{id}/download/
+ */
+documents_download_retrieve(params: {
+  /** Whether or not to use the filename on disk */
+  follow_formatting?: boolean;
+  /** A unique integer value identifying this document. */
+  id: number;
+  original?: boolean;
+}): Promise<DownloadedFile>;
+
+// documents_download_retrieve, depth 1
+/**
+ * Download the document
+ *
+ * GET /api/documents/{id}/download/
+ */
+documents_download_retrieve(params: {
+  /** Whether or not to use the filename on disk */
+  follow_formatting?: boolean;
+  /** A unique integer value identifying this document. */
+  id: number;
+  original?: boolean;
+}): Promise<DownloadedFile>;
+
+// documents_download_retrieve, depth 2
+/**
+ * Download the document
+ *
+ * GET /api/documents/{id}/download/
+ */
+documents_download_retrieve(params: {
+  /** Whether or not to use the filename on disk */
+  follow_formatting?: boolean;
+  /** A unique integer value identifying this document. */
+  id: number;
+  original?: boolean;
+}): Promise<DownloadedFile>;
+
+// documents_list, depth 0
+/**
+ * Document views including search
+ *
+ * GET /api/documents/
+ */
+documents_list(params?: {
+  /** @format date */
+  added__date__gt?: string;
+  /** @format date */
+  added__date__gte?: string;
+  /** @format date */
+  added__date__lt?: string;
+  /** @format date */
+  added__date__lte?: string;
+  added__day?: number;
+  /** @format date-time */
+  added__gt?: string;
+  /** @format date-time */
+  added__gte?: string;
+  /** @format date-time */
+  added__lt?: string;
+  /** @format date-time */
+  added__lte?: string;
+  added__month?: number;
+  added__year?: number;
+  archive_serial_number?: number;
+  archive_serial_number__gt?: number;
+  archive_serial_number__gte?: number;
+  archive_serial_number__isnull?: boolean;
+  archive_serial_number__lt?: number;
+  archive_serial_number__lte?: number;
+  checksum__icontains?: string;
+  checksum__iendswith?: string;
+  checksum__iexact?: string;
+  checksum__istartswith?: string;
+  /** @minLength 1 */
+  content__icontains?: string;
+  /** @minLength 1 */
+  content__iendswith?: string;
+  /** @minLength 1 */
+  content__iexact?: string;
+  /** @minLength 1 */
+  content__istartswith?: string;
+  correspondent__id?: number;
+  /** Multiple values may be separated by commas. */
+  correspondent__id__in?: number[];
+  correspondent__id__none?: number[];
+  correspondent__isnull?: boolean;
+  correspondent__name__icontains?: string;
+  correspondent__name__iendswith?: string;
+  correspondent__name__iexact?: string;
+  correspondent__name__istartswith?: string;
+  /** @format date */
+  created__date__gt?: string;
+  /** @format date */
+  created__date__gte?: string;
+  /** @format date */
+  created__date__lt?: string;
+  /** @format date */
+  created__date__lte?: string;
+  created__day?: number;
+  /** @format date */
+  created__gt?: string;
+  /** @format date */
+  created__gte?: string;
+  /** @format date */
+  created__lt?: string;
+  /** @format date */
+  created__lte?: string;
+  created__month?: number;
+  created__year?: number;
+  /** @minLength 1 */
+  custom_field_query?: string;
+  /** @minLength 1 */
+  custom_fields__icontains?: string;
+  custom_fields__id__all?: number[];
+  custom_fields__id__in?: number[];
+  custom_fields__id__none?: number[];
+  document_type__id?: number;
+  /** Multiple values may be separated by commas. */
+  document_type__id__in?: number[];
+  document_type__id__none?: number[];
+  document_type__isnull?: boolean;
+  document_type__name__icontains?: string;
+  document_type__name__iendswith?: string;
+  document_type__name__iexact?: string;
+  document_type__name__istartswith?: string;
+  fields?: string[];
+  full_perms?: boolean;
+  /** Has custom field */
+  has_custom_fields?: boolean;
+  has_duplicates?: boolean;
+  id?: number;
+  /** Multiple values may be separated by commas. */
+  id__in?: number[];
+  is_in_inbox?: boolean;
+  /** Is tagged */
+  is_tagged?: boolean;
+  mime_type?: string;
+  /** @format date */
+  modified__date__gt?: string;
+  /** @format date */
+  modified__date__gte?: string;
+  /** @format date */
+  modified__date__lt?: string;
+  /** @format date */
+  modified__date__lte?: string;
+  modified__day?: number;
+  /** @format date-time */
+  modified__gt?: string;
+  /** @format date-time */
+  modified__gte?: string;
+  /** @format date-time */
+  modified__lt?: string;
+  /** @format date-time */
+  modified__lte?: string;
+  modified__month?: number;
+  modified__year?: number;
+  /** Which field to use when ordering the results. */
+  ordering?: string;
+  original_filename__icontains?: string;
+  original_filename__iendswith?: string;
+  original_filename__iexact?: string;
+  original_filename__istartswith?: string;
+  owner__id?: number;
+  /** Multiple values may be separated by commas. */
+  owner__id__in?: number[];
+  owner__id__none?: number[];
+  owner__isnull?: boolean;
+  /** A page number within the paginated result set. */
+  page?: number;
+  /** Number of results to return per page. */
+  page_size?: number;
+  /** Advanced Tantivy search query string */
+  query?: string;
+  /** A search term. */
+  search?: string;
+  shared_by__id?: boolean;
+  storage_path__id?: number;
+  /** Multiple values may be separated by commas. */
+  storage_path__id__in?: number[];
+  storage_path__id__none?: number[];
+  storage_path__isnull?: boolean;
+  storage_path__name__icontains?: string;
+  storage_path__name__iendswith?: string;
+  storage_path__name__iexact?: string;
+  storage_path__name__istartswith?: string;
+  tags__id?: number;
+  tags__id__all?: number[];
+  tags__id__in?: number[];
+  tags__id__none?: number[];
+  tags__name__icontains?: string;
+  tags__name__iendswith?: string;
+  tags__name__iexact?: string;
+  tags__name__istartswith?: string;
+  /** Simple Tantivy-backed text search query string */
+  text?: string;
+  title__icontains?: string;
+  title__iendswith?: string;
+  title__iexact?: string;
+  title__istartswith?: string;
+  /** @minLength 1 */
+  title_content?: string;
+  /** Simple Tantivy-backed title-only search query string */
+  title_search?: string;
+}): Promise<PaginatedDocumentList>;
+
+// documents_list, depth 1
+/**
+ * Document views including search
+ *
+ * GET /api/documents/
+ */
+documents_list(params?: {
+  /** @format date */
+  added__date__gt?: string;
+  /** @format date */
+  added__date__gte?: string;
+  /** @format date */
+  added__date__lt?: string;
+  /** @format date */
+  added__date__lte?: string;
+  added__day?: number;
+  /** @format date-time */
+  added__gt?: string;
+  /** @format date-time */
+  added__gte?: string;
+  /** @format date-time */
+  added__lt?: string;
+  /** @format date-time */
+  added__lte?: string;
+  added__month?: number;
+  added__year?: number;
+  archive_serial_number?: number;
+  archive_serial_number__gt?: number;
+  archive_serial_number__gte?: number;
+  archive_serial_number__isnull?: boolean;
+  archive_serial_number__lt?: number;
+  archive_serial_number__lte?: number;
+  checksum__icontains?: string;
+  checksum__iendswith?: string;
+  checksum__iexact?: string;
+  checksum__istartswith?: string;
+  /** @minLength 1 */
+  content__icontains?: string;
+  /** @minLength 1 */
+  content__iendswith?: string;
+  /** @minLength 1 */
+  content__iexact?: string;
+  /** @minLength 1 */
+  content__istartswith?: string;
+  correspondent__id?: number;
+  /** Multiple values may be separated by commas. */
+  correspondent__id__in?: number[];
+  correspondent__id__none?: number[];
+  correspondent__isnull?: boolean;
+  correspondent__name__icontains?: string;
+  correspondent__name__iendswith?: string;
+  correspondent__name__iexact?: string;
+  correspondent__name__istartswith?: string;
+  /** @format date */
+  created__date__gt?: string;
+  /** @format date */
+  created__date__gte?: string;
+  /** @format date */
+  created__date__lt?: string;
+  /** @format date */
+  created__date__lte?: string;
+  created__day?: number;
+  /** @format date */
+  created__gt?: string;
+  /** @format date */
+  created__gte?: string;
+  /** @format date */
+  created__lt?: string;
+  /** @format date */
+  created__lte?: string;
+  created__month?: number;
+  created__year?: number;
+  /** @minLength 1 */
+  custom_field_query?: string;
+  /** @minLength 1 */
+  custom_fields__icontains?: string;
+  custom_fields__id__all?: number[];
+  custom_fields__id__in?: number[];
+  custom_fields__id__none?: number[];
+  document_type__id?: number;
+  /** Multiple values may be separated by commas. */
+  document_type__id__in?: number[];
+  document_type__id__none?: number[];
+  document_type__isnull?: boolean;
+  document_type__name__icontains?: string;
+  document_type__name__iendswith?: string;
+  document_type__name__iexact?: string;
+  document_type__name__istartswith?: string;
+  fields?: string[];
+  full_perms?: boolean;
+  /** Has custom field */
+  has_custom_fields?: boolean;
+  has_duplicates?: boolean;
+  id?: number;
+  /** Multiple values may be separated by commas. */
+  id__in?: number[];
+  is_in_inbox?: boolean;
+  /** Is tagged */
+  is_tagged?: boolean;
+  mime_type?: string;
+  /** @format date */
+  modified__date__gt?: string;
+  /** @format date */
+  modified__date__gte?: string;
+  /** @format date */
+  modified__date__lt?: string;
+  /** @format date */
+  modified__date__lte?: string;
+  modified__day?: number;
+  /** @format date-time */
+  modified__gt?: string;
+  /** @format date-time */
+  modified__gte?: string;
+  /** @format date-time */
+  modified__lt?: string;
+  /** @format date-time */
+  modified__lte?: string;
+  modified__month?: number;
+  modified__year?: number;
+  /** Which field to use when ordering the results. */
+  ordering?: string;
+  original_filename__icontains?: string;
+  original_filename__iendswith?: string;
+  original_filename__iexact?: string;
+  original_filename__istartswith?: string;
+  owner__id?: number;
+  /** Multiple values may be separated by commas. */
+  owner__id__in?: number[];
+  owner__id__none?: number[];
+  owner__isnull?: boolean;
+  /** A page number within the paginated result set. */
+  page?: number;
+  /** Number of results to return per page. */
+  page_size?: number;
+  /** Advanced Tantivy search query string */
+  query?: string;
+  /** A search term. */
+  search?: string;
+  shared_by__id?: boolean;
+  storage_path__id?: number;
+  /** Multiple values may be separated by commas. */
+  storage_path__id__in?: number[];
+  storage_path__id__none?: number[];
+  storage_path__isnull?: boolean;
+  storage_path__name__icontains?: string;
+  storage_path__name__iendswith?: string;
+  storage_path__name__iexact?: string;
+  storage_path__name__istartswith?: string;
+  tags__id?: number;
+  tags__id__all?: number[];
+  tags__id__in?: number[];
+  tags__id__none?: number[];
+  tags__name__icontains?: string;
+  tags__name__iendswith?: string;
+  tags__name__iexact?: string;
+  tags__name__istartswith?: string;
+  /** Simple Tantivy-backed text search query string */
+  text?: string;
+  title__icontains?: string;
+  title__iendswith?: string;
+  title__iexact?: string;
+  title__istartswith?: string;
+  /** @minLength 1 */
+  title_content?: string;
+  /** Simple Tantivy-backed title-only search query string */
+  title_search?: string;
+}): Promise<{
+  count: number;
+  /** @format uri */
+  next?: string | null;
+  /** @format uri */
+  previous?: string | null;
+  results: Document[];
+}>;
+
+// documents_list, depth 2
+/**
+ * Document views including search
+ *
+ * GET /api/documents/
+ */
+documents_list(params?: {
+  /** @format date */
+  added__date__gt?: string;
+  /** @format date */
+  added__date__gte?: string;
+  /** @format date */
+  added__date__lt?: string;
+  /** @format date */
+  added__date__lte?: string;
+  added__day?: number;
+  /** @format date-time */
+  added__gt?: string;
+  /** @format date-time */
+  added__gte?: string;
+  /** @format date-time */
+  added__lt?: string;
+  /** @format date-time */
+  added__lte?: string;
+  added__month?: number;
+  added__year?: number;
+  archive_serial_number?: number;
+  archive_serial_number__gt?: number;
+  archive_serial_number__gte?: number;
+  archive_serial_number__isnull?: boolean;
+  archive_serial_number__lt?: number;
+  archive_serial_number__lte?: number;
+  checksum__icontains?: string;
+  checksum__iendswith?: string;
+  checksum__iexact?: string;
+  checksum__istartswith?: string;
+  /** @minLength 1 */
+  content__icontains?: string;
+  /** @minLength 1 */
+  content__iendswith?: string;
+  /** @minLength 1 */
+  content__iexact?: string;
+  /** @minLength 1 */
+  content__istartswith?: string;
+  correspondent__id?: number;
+  /** Multiple values may be separated by commas. */
+  correspondent__id__in?: number[];
+  correspondent__id__none?: number[];
+  correspondent__isnull?: boolean;
+  correspondent__name__icontains?: string;
+  correspondent__name__iendswith?: string;
+  correspondent__name__iexact?: string;
+  correspondent__name__istartswith?: string;
+  /** @format date */
+  created__date__gt?: string;
+  /** @format date */
+  created__date__gte?: string;
+  /** @format date */
+  created__date__lt?: string;
+  /** @format date */
+  created__date__lte?: string;
+  created__day?: number;
+  /** @format date */
+  created__gt?: string;
+  /** @format date */
+  created__gte?: string;
+  /** @format date */
+  created__lt?: string;
+  /** @format date */
+  created__lte?: string;
+  created__month?: number;
+  created__year?: number;
+  /** @minLength 1 */
+  custom_field_query?: string;
+  /** @minLength 1 */
+  custom_fields__icontains?: string;
+  custom_fields__id__all?: number[];
+  custom_fields__id__in?: number[];
+  custom_fields__id__none?: number[];
+  document_type__id?: number;
+  /** Multiple values may be separated by commas. */
+  document_type__id__in?: number[];
+  document_type__id__none?: number[];
+  document_type__isnull?: boolean;
+  document_type__name__icontains?: string;
+  document_type__name__iendswith?: string;
+  document_type__name__iexact?: string;
+  document_type__name__istartswith?: string;
+  fields?: string[];
+  full_perms?: boolean;
+  /** Has custom field */
+  has_custom_fields?: boolean;
+  has_duplicates?: boolean;
+  id?: number;
+  /** Multiple values may be separated by commas. */
+  id__in?: number[];
+  is_in_inbox?: boolean;
+  /** Is tagged */
+  is_tagged?: boolean;
+  mime_type?: string;
+  /** @format date */
+  modified__date__gt?: string;
+  /** @format date */
+  modified__date__gte?: string;
+  /** @format date */
+  modified__date__lt?: string;
+  /** @format date */
+  modified__date__lte?: string;
+  modified__day?: number;
+  /** @format date-time */
+  modified__gt?: string;
+  /** @format date-time */
+  modified__gte?: string;
+  /** @format date-time */
+  modified__lt?: string;
+  /** @format date-time */
+  modified__lte?: string;
+  modified__month?: number;
+  modified__year?: number;
+  /** Which field to use when ordering the results. */
+  ordering?: string;
+  original_filename__icontains?: string;
+  original_filename__iendswith?: string;
+  original_filename__iexact?: string;
+  original_filename__istartswith?: string;
+  owner__id?: number;
+  /** Multiple values may be separated by commas. */
+  owner__id__in?: number[];
+  owner__id__none?: number[];
+  owner__isnull?: boolean;
+  /** A page number within the paginated result set. */
+  page?: number;
+  /** Number of results to return per page. */
+  page_size?: number;
+  /** Advanced Tantivy search query string */
+  query?: string;
+  /** A search term. */
+  search?: string;
+  shared_by__id?: boolean;
+  storage_path__id?: number;
+  /** Multiple values may be separated by commas. */
+  storage_path__id__in?: number[];
+  storage_path__id__none?: number[];
+  storage_path__isnull?: boolean;
+  storage_path__name__icontains?: string;
+  storage_path__name__iendswith?: string;
+  storage_path__name__iexact?: string;
+  storage_path__name__istartswith?: string;
+  tags__id?: number;
+  tags__id__all?: number[];
+  tags__id__in?: number[];
+  tags__id__none?: number[];
+  tags__name__icontains?: string;
+  tags__name__iendswith?: string;
+  tags__name__iexact?: string;
+  tags__name__istartswith?: string;
+  /** Simple Tantivy-backed text search query string */
+  text?: string;
+  title__icontains?: string;
+  title__iendswith?: string;
+  title__iexact?: string;
+  title__istartswith?: string;
+  /** @minLength 1 */
+  title_content?: string;
+  /** Simple Tantivy-backed title-only search query string */
+  title_search?: string;
+}): Promise<{
+  count: number;
+  /** @format uri */
+  next?: string | null;
+  /** @format uri */
+  previous?: string | null;
+  results: {
+    /** @format date-time */
+    readonly added: string;
+    /**
+     * The position of this document in your physical document archive.
+     * @format int64
+     * @minimum 0
+     * @maximum 4294967295
+     */
+    archive_serial_number?: number | null;
+    readonly archived_file_name: string | null;
+    /** The raw, text-only data of the document. This field is primarily used for searching. */
+    content?: string;
+    correspondent: number | null;
+    /** @format date */
+    created?: string;
+    /**
+     * @format date
+     * @deprecated
+     */
+    created_date?: string;
+    custom_fields?: CustomFieldInstance[];
+    /** @format date-time */
+    readonly deleted_at: string | null;
+    document_type: number | null;
+    readonly duplicate_documents: DuplicateDocumentSummary[];
+    readonly id: number;
+    readonly is_shared_by_requester: boolean;
+    readonly mime_type: string;
+    /** @format date-time */
+    readonly modified: string;
+    readonly notes: Notes[];
+    readonly original_file_name: string | null;
+    owner?: number | null;
+    readonly page_count: number | null;
+    readonly permissions: {
+      change?: {
+        groups?: number[];
+        users?: number[];
+      };
+      view?: {
+        groups?: number[];
+        users?: number[];
+      };
+    };
+    readonly root_document: number;
+    storage_path: number | null;
+    tags: number[];
+    /** @maxLength 128 */
+    title?: string;
+    readonly user_can_change: boolean;
+    readonly versions: DocumentVersionInfo[];
+  }[];
+}>;
+
+// documents_partial_update, depth 0
+/**
+ * Prefetch Django-Guardian permissions for a list before serialization, to avoid N+1 queries.
+ *
+ * PATCH /api/documents/{id}/
+ */
+documents_partial_update(params: {
+  /** A unique integer value identifying this document. */
+  id: number;
+}, body?: PatchedDocumentRequest): Promise<Document>;
+
+// documents_partial_update, depth 1
+/**
+ * Prefetch Django-Guardian permissions for a list before serialization, to avoid N+1 queries.
+ *
+ * PATCH /api/documents/{id}/
+ */
+documents_partial_update(params: {
+  /** A unique integer value identifying this document. */
+  id: number;
+}, body?: {
+  /**
+   * The position of this document in your physical document archive.
+   * @format int64
+   * @minimum 0
+   * @maximum 4294967295
+   */
+  archive_serial_number?: number | null;
+  /** The raw, text-only data of the document. This field is primarily used for searching. */
+  content?: string;
+  correspondent?: number | null;
+  /** @format date */
+  created?: string;
+  /**
+   * @format date
+   * @deprecated
+   */
+  created_date?: string;
+  custom_fields?: CustomFieldInstanceRequest[];
+  document_type?: number | null;
+  owner?: number | null;
+  /** @default false */
+  remove_inbox_tags?: boolean | null;
+  set_permissions?: SetPermissionsRequest;
+  storage_path?: number | null;
+  tags?: number[];
+  /** @maxLength 128 */
+  title?: string;
+}): Promise<{
+  /** @format date-time */
+  readonly added: string;
+  /**
+   * The position of this document in your physical document archive.
+   * @format int64
+   * @minimum 0
+   * @maximum 4294967295
+   */
+  archive_serial_number?: number | null;
+  readonly archived_file_name: string | null;
+  /** The raw, text-only data of the document. This field is primarily used for searching. */
+  content?: string;
+  correspondent: number | null;
+  /** @format date */
+  created?: string;
+  /**
+   * @format date
+   * @deprecated
+   */
+  created_date?: string;
+  custom_fields?: CustomFieldInstance[];
+  /** @format date-time */
+  readonly deleted_at: string | null;
+  document_type: number | null;
+  readonly duplicate_documents: DuplicateDocumentSummary[];
+  readonly id: number;
+  readonly is_shared_by_requester: boolean;
+  readonly mime_type: string;
+  /** @format date-time */
+  readonly modified: string;
+  readonly notes: Notes[];
+  readonly original_file_name: string | null;
+  owner?: number | null;
+  readonly page_count: number | null;
+  readonly permissions: {
+    change?: {
+      groups?: number[];
+      users?: number[];
+    };
+    view?: {
+      groups?: number[];
+      users?: number[];
+    };
+  };
+  readonly root_document: number;
+  storage_path: number | null;
+  tags: number[];
+  /** @maxLength 128 */
+  title?: string;
+  readonly user_can_change: boolean;
+  readonly versions: DocumentVersionInfo[];
+}>;
+
+// documents_partial_update, depth 2
+/**
+ * Prefetch Django-Guardian permissions for a list before serialization, to avoid N+1 queries.
+ *
+ * PATCH /api/documents/{id}/
+ */
+documents_partial_update(params: {
+  /** A unique integer value identifying this document. */
+  id: number;
+}, body?: {
+  /**
+   * The position of this document in your physical document archive.
+   * @format int64
+   * @minimum 0
+   * @maximum 4294967295
+   */
+  archive_serial_number?: number | null;
+  /** The raw, text-only data of the document. This field is primarily used for searching. */
+  content?: string;
+  correspondent?: number | null;
+  /** @format date */
+  created?: string;
+  /**
+   * @format date
+   * @deprecated
+   */
+  created_date?: string;
+  custom_fields?: {
+    field: number;
+    /**
+     * Given the *incoming* primitive data, return the value for this field
+     * that should be validated and transformed to a native value.
+     */
+    value: string | number | {
+      [key: string]: unknown;
+    } | null;
+  }[];
+  document_type?: number | null;
+  owner?: number | null;
+  /** @default false */
+  remove_inbox_tags?: boolean | null;
+  set_permissions?: {
+    change?: PermissionSetRequest;
+    view?: PermissionSetRequest;
+  };
+  storage_path?: number | null;
+  tags?: number[];
+  /** @maxLength 128 */
+  title?: string;
+}): Promise<{
+  /** @format date-time */
+  readonly added: string;
+  /**
+   * The position of this document in your physical document archive.
+   * @format int64
+   * @minimum 0
+   * @maximum 4294967295
+   */
+  archive_serial_number?: number | null;
+  readonly archived_file_name: string | null;
+  /** The raw, text-only data of the document. This field is primarily used for searching. */
+  content?: string;
+  correspondent: number | null;
+  /** @format date */
+  created?: string;
+  /**
+   * @format date
+   * @deprecated
+   */
+  created_date?: string;
+  custom_fields?: {
+    field: number;
+    /**
+     * Given the *incoming* primitive data, return the value for this field
+     * that should be validated and transformed to a native value.
+     */
+    value: string | number | {
+      [key: string]: unknown;
+    } | null;
+  }[];
+  /** @format date-time */
+  readonly deleted_at: string | null;
+  document_type: number | null;
+  readonly duplicate_documents: {
+    /** @format date-time */
+    deleted_at: string | null;
+    id: number;
+    title: string;
+  }[];
+  readonly id: number;
+  readonly is_shared_by_requester: boolean;
+  readonly mime_type: string;
+  /** @format date-time */
+  readonly modified: string;
+  readonly notes: {
+    /** @format date-time */
+    created?: string;
+    format?: NoteFormatEnum;
+    readonly id: number;
+    /** Note for the document */
+    note?: string;
+    readonly user: BasicUser;
+  }[];
+  readonly original_file_name: string | null;
+  owner?: number | null;
+  readonly page_count: number | null;
+  readonly permissions: {
+    change?: {
+      groups?: number[];
+      users?: number[];
+    };
+    view?: {
+      groups?: number[];
+      users?: number[];
+    };
+  };
+  readonly root_document: number;
+  storage_path: number | null;
+  tags: number[];
+  /** @maxLength 128 */
+  title?: string;
+  readonly user_can_change: boolean;
+  readonly versions: {
+    /** @format date-time */
+    added: string;
+    checksum?: string | null;
+    id: number;
+    is_root: boolean;
+    version_label?: string | null;
+  }[];
+}>;
+
+// documents_post_document_create, depth 0
+/**
+ * Upload a document via the API
+ *
+ * POST /api/documents/post_document/
+ */
+documents_post_document_create(params: {}, body: PostDocumentRequest): Promise<string>;
+
+// documents_post_document_create, depth 1
+/**
+ * Upload a document via the API
+ *
+ * POST /api/documents/post_document/
+ */
+documents_post_document_create(params: {}, body: {
+  /**
+   * @format int64
+   * @minimum 0
+   * @maximum 4294967295
+   */
+  archive_serial_number?: number;
+  correspondent?: number | null;
+  /** @format date-time */
+  created?: string | null;
+  custom_fields?: unknown;
+  /** A local file path; it must be inside PAPERLESS_MCP_UPLOAD_DIRS. */
+  document: string;
+  document_type?: number | null;
+  from_webui?: boolean;
+  storage_path?: number | null;
+  tags?: number[];
+  /** @minLength 1 */
+  title?: string;
+}): Promise<string>;
+
+// documents_post_document_create, depth 2
+/**
+ * Upload a document via the API
+ *
+ * POST /api/documents/post_document/
+ */
+documents_post_document_create(params: {}, body: {
+  /**
+   * @format int64
+   * @minimum 0
+   * @maximum 4294967295
+   */
+  archive_serial_number?: number;
+  correspondent?: number | null;
+  /** @format date-time */
+  created?: string | null;
+  custom_fields?: unknown;
+  /** A local file path; it must be inside PAPERLESS_MCP_UPLOAD_DIRS. */
+  document: string;
+  document_type?: number | null;
+  from_webui?: boolean;
+  storage_path?: number | null;
+  tags?: number[];
+  /** @minLength 1 */
+  title?: string;
+}): Promise<string>;
+
+// mail_rules_create, depth 0
+/**
+ * Pass a user object to serializer
+ *
+ * POST /api/mail_rules/
+ */
+mail_rules_create(params: {}, body: MailRuleRequest): Promise<MailRule>;
+
+// mail_rules_create, depth 1
+/**
+ * Pass a user object to serializer
+ *
+ * POST /api/mail_rules/
+ */
+mail_rules_create(params: {}, body: {
+  account: number;
+  /** @minimum 0 */
+  action?: MailRuleActionEnum;
+  /** @default "" */
+  action_parameter?: string | null;
+  assign_correspondent?: number | null;
+  /** @minimum 0 */
+  assign_correspondent_from?: AssignCorrespondentFromEnum;
+  assign_document_type?: number | null;
+  assign_owner_from_rule?: boolean;
+  assign_tags?: (number | null)[];
+  /** @minimum 0 */
+  assign_title_from?: AssignTitleFromEnum;
+  /**
+   * Inline attachments include embedded images, so it's best to combine this option with a filename filter.
+   *
+   * * `1` - Only process attachments.
+   * * `2` - Process all files, including 'inline' attachments.
+   * @minimum 0
+   */
+  attachment_type?: AttachmentTypeEnum;
+  /** @minimum 0 */
+  consumption_scope?: ConsumptionScopeEnum;
+  enabled?: boolean;
+  /**
+   * Do not consume documents which entirely match this filename if specified. Wildcards such as *.pdf or *invoice* are allowed. Case insensitive.
+   * @maxLength 256
+   */
+  filter_attachment_filename_exclude?: string | null;
+  /**
+   * Only consume documents which entirely match this filename if specified. Wildcards such as *.pdf or *invoice* are allowed. Case insensitive.
+   * @maxLength 256
+   */
+  filter_attachment_filename_include?: string | null;
+  /** @maxLength 256 */
+  filter_body?: string | null;
+  /** @maxLength 256 */
+  filter_from?: string | null;
+  /** @maxLength 256 */
+  filter_subject?: string | null;
+  /** @maxLength 256 */
+  filter_to?: string | null;
+  /**
+   * Subfolders must be separated by a delimiter, often a dot ('.') or slash ('/'), but it varies by mail server.
+   * @minLength 1
+   * @maxLength 256
+   */
+  folder?: string;
+  /**
+   * Specified in days.
+   * @format int64
+   * @minimum 0
+   */
+  maximum_age?: number;
+  /**
+   * @minLength 1
+   * @maxLength 256
+   */
+  name: string;
+  order?: number;
+  owner?: number | null;
+  /** @minimum 0 */
+  pdf_layout?: PdfLayoutEnum;
+  set_permissions?: SetPermissionsRequest;
+  /** If True, no further rules will be processed after this one if any document is queued. */
+  stop_processing?: boolean;
+}): Promise<{
+  account: number;
+  /** @minimum 0 */
+  action?: MailRuleActionEnum;
+  /** @default "" */
+  action_parameter?: string | null;
+  assign_correspondent?: number | null;
+  /** @minimum 0 */
+  assign_correspondent_from?: AssignCorrespondentFromEnum;
+  assign_document_type?: number | null;
+  assign_owner_from_rule?: boolean;
+  assign_tags?: (number | null)[];
+  /** @minimum 0 */
+  assign_title_from?: AssignTitleFromEnum;
+  /**
+   * Inline attachments include embedded images, so it's best to combine this option with a filename filter.
+   *
+   * * `1` - Only process attachments.
+   * * `2` - Process all files, including 'inline' attachments.
+   * @minimum 0
+   */
+  attachment_type?: AttachmentTypeEnum;
+  /** @minimum 0 */
+  consumption_scope?: ConsumptionScopeEnum;
+  enabled?: boolean;
+  /**
+   * Do not consume documents which entirely match this filename if specified. Wildcards such as *.pdf or *invoice* are allowed. Case insensitive.
+   * @maxLength 256
+   */
+  filter_attachment_filename_exclude?: string | null;
+  /**
+   * Only consume documents which entirely match this filename if specified. Wildcards such as *.pdf or *invoice* are allowed. Case insensitive.
+   * @maxLength 256
+   */
+  filter_attachment_filename_include?: string | null;
+  /** @maxLength 256 */
+  filter_body?: string | null;
+  /** @maxLength 256 */
+  filter_from?: string | null;
+  /** @maxLength 256 */
+  filter_subject?: string | null;
+  /** @maxLength 256 */
+  filter_to?: string | null;
+  /**
+   * Subfolders must be separated by a delimiter, often a dot ('.') or slash ('/'), but it varies by mail server.
+   * @maxLength 256
+   */
+  folder?: string;
+  readonly id: number;
+  /**
+   * Specified in days.
+   * @format int64
+   * @minimum 0
+   */
+  maximum_age?: number;
+  /** @maxLength 256 */
+  name: string;
+  order?: number;
+  owner?: number | null;
+  /** @minimum 0 */
+  pdf_layout?: PdfLayoutEnum;
+  /** If True, no further rules will be processed after this one if any document is queued. */
+  stop_processing?: boolean;
+  readonly user_can_change: boolean;
+}>;
+
+// mail_rules_create, depth 2
+/**
+ * Pass a user object to serializer
+ *
+ * POST /api/mail_rules/
+ */
+mail_rules_create(params: {}, body: {
+  account: number;
+  /** @minimum 0 */
+  action?: 1 | 2 | 3 | 4 | 5;
+  /** @default "" */
+  action_parameter?: string | null;
+  assign_correspondent?: number | null;
+  /** @minimum 0 */
+  assign_correspondent_from?: 1 | 2 | 3 | 4;
+  assign_document_type?: number | null;
+  assign_owner_from_rule?: boolean;
+  assign_tags?: (number | null)[];
+  /** @minimum 0 */
+  assign_title_from?: 1 | 2 | 3;
+  /**
+   * Inline attachments include embedded images, so it's best to combine this option with a filename filter.
+   *
+   * * `1` - Only process attachments.
+   * * `2` - Process all files, including 'inline' attachments.
+   * @minimum 0
+   */
+  attachment_type?: 1 | 2;
+  /** @minimum 0 */
+  consumption_scope?: 1 | 2 | 3;
+  enabled?: boolean;
+  /**
+   * Do not consume documents which entirely match this filename if specified. Wildcards such as *.pdf or *invoice* are allowed. Case insensitive.
+   * @maxLength 256
+   */
+  filter_attachment_filename_exclude?: string | null;
+  /**
+   * Only consume documents which entirely match this filename if specified. Wildcards such as *.pdf or *invoice* are allowed. Case insensitive.
+   * @maxLength 256
+   */
+  filter_attachment_filename_include?: string | null;
+  /** @maxLength 256 */
+  filter_body?: string | null;
+  /** @maxLength 256 */
+  filter_from?: string | null;
+  /** @maxLength 256 */
+  filter_subject?: string | null;
+  /** @maxLength 256 */
+  filter_to?: string | null;
+  /**
+   * Subfolders must be separated by a delimiter, often a dot ('.') or slash ('/'), but it varies by mail server.
+   * @minLength 1
+   * @maxLength 256
+   */
+  folder?: string;
+  /**
+   * Specified in days.
+   * @format int64
+   * @minimum 0
+   */
+  maximum_age?: number;
+  /**
+   * @minLength 1
+   * @maxLength 256
+   */
+  name: string;
+  order?: number;
+  owner?: number | null;
+  /** @minimum 0 */
+  pdf_layout?: 0 | 1 | 2 | 3 | 4;
+  set_permissions?: {
+    change?: PermissionSetRequest;
+    view?: PermissionSetRequest;
+  };
+  /** If True, no further rules will be processed after this one if any document is queued. */
+  stop_processing?: boolean;
+}): Promise<{
+  account: number;
+  /** @minimum 0 */
+  action?: 1 | 2 | 3 | 4 | 5;
+  /** @default "" */
+  action_parameter?: string | null;
+  assign_correspondent?: number | null;
+  /** @minimum 0 */
+  assign_correspondent_from?: 1 | 2 | 3 | 4;
+  assign_document_type?: number | null;
+  assign_owner_from_rule?: boolean;
+  assign_tags?: (number | null)[];
+  /** @minimum 0 */
+  assign_title_from?: 1 | 2 | 3;
+  /**
+   * Inline attachments include embedded images, so it's best to combine this option with a filename filter.
+   *
+   * * `1` - Only process attachments.
+   * * `2` - Process all files, including 'inline' attachments.
+   * @minimum 0
+   */
+  attachment_type?: 1 | 2;
+  /** @minimum 0 */
+  consumption_scope?: 1 | 2 | 3;
+  enabled?: boolean;
+  /**
+   * Do not consume documents which entirely match this filename if specified. Wildcards such as *.pdf or *invoice* are allowed. Case insensitive.
+   * @maxLength 256
+   */
+  filter_attachment_filename_exclude?: string | null;
+  /**
+   * Only consume documents which entirely match this filename if specified. Wildcards such as *.pdf or *invoice* are allowed. Case insensitive.
+   * @maxLength 256
+   */
+  filter_attachment_filename_include?: string | null;
+  /** @maxLength 256 */
+  filter_body?: string | null;
+  /** @maxLength 256 */
+  filter_from?: string | null;
+  /** @maxLength 256 */
+  filter_subject?: string | null;
+  /** @maxLength 256 */
+  filter_to?: string | null;
+  /**
+   * Subfolders must be separated by a delimiter, often a dot ('.') or slash ('/'), but it varies by mail server.
+   * @maxLength 256
+   */
+  folder?: string;
+  readonly id: number;
+  /**
+   * Specified in days.
+   * @format int64
+   * @minimum 0
+   */
+  maximum_age?: number;
+  /** @maxLength 256 */
+  name: string;
+  order?: number;
+  owner?: number | null;
+  /** @minimum 0 */
+  pdf_layout?: 0 | 1 | 2 | 3 | 4;
+  /** If True, no further rules will be processed after this one if any document is queued. */
+  stop_processing?: boolean;
+  readonly user_can_change: boolean;
+}>;
+

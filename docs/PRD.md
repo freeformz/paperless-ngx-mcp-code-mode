@@ -80,6 +80,13 @@ The users are LLM agents: Claude, OpenAI and Google models, running in MCP clien
    - Same-name path and query parameters are collapsed into one (see 5.4.1), with a warning.
    - **Schema fixes:** before validating, `Build` corrects known mistakes in the paperless schema (`internal/spec/fixes.go`). Each fix links its upstream report, only applies while the mistake is present, and has a test that fails once the fixture no longer needs it.
 7. If drf-spectacular generates operationIds that collide or are missing, derive stable names from the method and path (`get_api_documents_id_notes`), and log a warning. This happens before validation, which rejects shared operationIds.
+8. **TypeScript declarations** (`spec.DTS`, golden file `testdata/golden/api.d.ts`), generated from the model at every startup:
+   - each component is declared once by name, as an `interface` for an object with properties or a `type` alias for anything else;
+   - an `Api` interface has one method per operation, `op(params, body): Promise<Result>`, which refers to the components by name. JSDoc comes from the summary, the description, and `METHOD path`. `params` is required whenever a parameter or the body is;
+   - properties and parameters carry their description, then the constraints TS can't express (`@format`, `@minimum`/`@maximum`, `@minLength`/`@maxLength`, `@pattern`, `@default`, `@deprecated`). The 64-bit integer bounds SQLite puts on every integer are left out;
+   - a binary request field (`format: binary`, such as `PostDocumentRequest.document`) is a `string`, noted as a local path inside `PAPERLESS_MCP_UPLOAD_DIRS`; a binary operation returns `DownloadedFile` (see 5.4);
+   - `spec.Renderer` renders one operation's signature or one schema with references inlined to a depth limit, named beyond it; `describe` uses it. `testdata/golden/signatures.txt` shows a few operations at depths 0 to 2.
+   - A test parses the output with esbuild's TS loader. Nothing type-checks it.
 
 The schema endpoint sends no `ETag` or `Last-Modified` header (checked on 3.5.1), so conditional requests aren't possible; every startup downloads the full schema (about 700KB) and hashes the body.
 
@@ -336,7 +343,7 @@ Exit: end-to-end scripts against the mock server, plus a manual smoke test again
 | The schema may differ by user or permissions | Checked on 3.5.1: it doesn't (admin, no-permission user and anonymous are byte-identical). The cache is keyed by schema hash anyway. |
 | Size of binary and dependencies (bleve, esbuild, wazero with the qjs wasm) | Not a priority. Check for surprises only when the dependencies land. |
 | Models may not know paperless semantics, even with the spec | Short per-operation notes from the overlay. Phase 6 evaluation. |
-| How large typical `describe` output is for big serializers (Document, Workflow) | Depth-limited inlining; tune in phase 1. |
+| How large typical `describe` output is for big serializers (Document, Workflow) | Depth-limited inlining; tune in phase 1. `testdata/golden/signatures.txt` shows depths 0 to 2: depth 1 inlines `Document` (about 2.5KB for `documents_partial_update`). The whole `api.d.ts` is about 134KB for 3.5.1, and is never sent whole. |
 | POST operations that only read | Explicit allow-list by operationId; document it. |
 | The spec misdeclares some response content types (for example downloads declared as JSON) | Their schemas say `format: binary`, which `isBinaryResponse` uses; also detect binary responses from the `Content-Type` at runtime. Report upstream (5.7). |
 | Ergonomics of the positional `(params, body)` call shape for models | Measure in the phase 6 evaluation. The alternative is a single object with a reserved `body` key, which nothing in the spec currently collides with. |

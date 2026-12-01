@@ -35,13 +35,13 @@ make test           # go test -race ./...
 make test-coverage  # coverage report (CI requires at least 70%)
 make lint           # vet + staticcheck + test
 make schema-fixture # regenerate testdata/schema.json from the pinned image (see testdata/README.md)
-go test ./internal/spec -run TestModelGolden -update   # regenerate testdata/golden/operations.json; review the diff
+go test ./internal/spec -run 'TestModelGolden|TestDTSGolden' -update   # regenerate the goldens in testdata/golden; review the diff
 go test ./internal/spec -run TestName   # run a single test
 ```
 
 ## Layout
 
-- `cmd/paperless-ngx-mcp-code-mode/` holds the cobra CLI. `mcp` parses the config, fetches the schema and builds the operation model; it is a stub until the server arrives with #8.
+- `cmd/paperless-ngx-mcp-code-mode/` holds the cobra CLI. `mcp` parses the config, fetches the schema, builds the operation model and generates the TypeScript declarations; it is a stub until the server arrives with #8.
 - `internal/` holds the packages below. Each one is created by the issue that needs it, so there are no empty placeholders:
   - `config`: the env config, built on caarlos0/env, with self-validating field types
   - `paperless`: the HTTP client: token and pinned API version on every request, requests only to `PAPERLESS_URL`'s origin, no redirects followed, no proxy, no token in errors (#4)
@@ -57,4 +57,5 @@ go test ./internal/spec -run TestName   # run a single test
 - Don't mock paperless behaviour. Where a test depends on how paperless responds, start the real image with `paperlesstest.Start(t)` (testcontainers-go). Those tests need a Docker-compatible API (Docker, Colima, Podman, or Apple's container through socktainer with `DOCKER_HOST=unix://$HOME/.socktainer/container.sock`), and skip without one or under `-short`; CI runs them. See `testdata/README.md`.
 - No code except `main` panics. Return errors instead, including for "can't happen" cases. In tests, call `t.Fatal` before using a value a failed check left nil.
 - Keep the MCP tool descriptions and server instructions small; the token budgets are in the PRD (section 6). Context cost is the main reason this project exists.
+- esbuild is only a test dependency (it checks that the generated `.d.ts` parses) until the sandbox uses it (#10).
 - Release tooling (goreleaser, MCPB) follows `../paperless-ngx-mcp`.
