@@ -46,7 +46,7 @@ func mcpCmd() *cobra.Command {
 		Use:   "mcp",
 		Short: "Run the MCP server over stdio",
 		Long: "Run the MCP server over stdio. It is configured through environment variables; " +
-			"see the README. For now it checks the configuration, fetches the schema, builds the operation model and TypeScript declarations, and exits.",
+			"see the README. For now it checks the configuration, fetches the schema, builds or loads from its cache the operation model and TypeScript declarations, and exits.",
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		PreRunE:      loadConfig,
@@ -64,20 +64,27 @@ func mcpCmd() *cobra.Command {
 			log.Info("schema fetched", "url", cfg.URL.String(), "openapi", doc.OpenAPI,
 				"api", doc.InfoVersion, "bytes", len(doc.Raw), "sha256", doc.SHA256)
 
-			model, warnings, err := spec.Build(cmd.Context(), doc.Raw)
+			cache, err := spec.OpenCache(cfg.CacheDir.String(), cfg.URL.URL())
 			if err != nil {
-				return fmt.Errorf("building the operation model: %w", err)
+				log.Warn("caching is off", "err", err)
 			}
-			for _, w := range warnings {
+			artifacts, out, err := spec.Process(cmd.Context(), cache, doc)
+			if err != nil {
+				return err
+			}
+			if out.Hit {
+				log.Info("cache hit", "dir", cache.Dir())
+			} else {
+				log.Info("cache miss; rebuilt", "reason", out.Miss)
+			}
+			for _, w := range out.Warnings {
 				log.Warn("schema normalized", "change", w)
 			}
-			log.Info("operation model built", "operations", len(model.Operations), "schemas", len(model.Schemas))
-
-			dts, err := spec.DTS(model)
-			if err != nil {
-				return fmt.Errorf("generating the TypeScript declarations: %w", err)
+			if out.StoreErr != nil {
+				log.Warn("cache write failed; the next start rebuilds", "err", out.StoreErr)
 			}
-			log.Info("typescript declarations generated", "bytes", len(dts))
+			log.Info("spec ready", "operations", len(artifacts.Model.Operations),
+				"schemas", len(artifacts.Model.Schemas), "dts_bytes", len(artifacts.DTS))
 
 			// The MCP server starts here (#8).
 			return nil

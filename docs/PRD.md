@@ -60,13 +60,13 @@ The users are LLM agents: Claude, OpenAI and Google models, running in MCP clien
 
 1. At startup, the server GETs `{PAPERLESS_URL}/api/schema/?format=json`. The request sends `Authorization: Token …` and the same pinned `Accept: application/json; version=N` header the API calls will use, so the schema matches the API version the binding talks to.
 2. If the fetch fails (network error, non-2xx, invalid OpenAPI), log a clear error and **exit non-zero**. The fetch doubles as a startup check: paperless answers a bad token with 401 even though the schema endpoint allows anonymous access, and an API version it doesn't support with 406, and the error says so. A redirect is also an error, naming where `PAPERLESS_URL` redirects, since the token never follows one. The response must be JSON (`application/json` or a `+json` type) with `openapi` 3.x, a `paths` object and an `info.version` ending in `(10)`; anything else is an error. The full parse comes with the operation model (5.1.6).
-3. Compute `key = sha256(schema bytes) + ":" + processorVersion`. `processorVersion` is a constant in the code. Bump it whenever the normalized model, index mapping or generated types change.
-4. Cache directory: `PAPERLESS_MCP_CACHE_DIR`, defaulting to `os.UserCacheDir()/paperless-ngx-mcp-code-mode/<sha256(PAPERLESS_URL)[:12]>/`. It contains:
-   - `manifest.json`: the key, schema `info.version`, creation time and processor version.
+3. Compute `key = sha256(schema bytes) + ":" + processorVersion`. `processorVersion` (`spec.ProcessorVersion`) is an integer constant in the code. Bump it whenever the normalized model, index mapping or generated types change; `TestProcessorVersion` pins the golden files' hashes to it, so a changed golden without a bump fails.
+4. Cache directory: `<base>/<sha256(PAPERLESS_URL)[:12]>/`, where `<base>` is `PAPERLESS_MCP_CACHE_DIR` or, by default, `os.UserCacheDir()/paperless-ngx-mcp-code-mode`. One base can serve several instances. Each key gets its own entry folder, `<schema sha256[:16]>-v<processorVersion>/`, holding:
+   - `manifest.json`: the key, schema hash and `info.version`, creation time, processor version, and the sha256 of every other file. It is written last.
    - `operations.json`: the normalized operation model (see 5.1.6).
    - `api.d.ts`: the generated TypeScript declarations (used by `describe`).
    - `index.bleve/`: the persisted bleve index.
-5. If `manifest.json` matches the key, load the cached artifacts and do no processing. Otherwise, process the spec, write it to a temporary directory, and rename that directory into place atomically. A corrupt or unreadable cache is treated as a miss and rebuilt; it never causes a fatal error.
+5. If the entry's `manifest.json` matches the key and every file matches its hash, load the cached artifacts and do no processing. Otherwise, process the spec, write it to a temporary folder (`.tmp-*`), and rename that folder into place atomically, then remove the instance's other entries (and `.tmp-*` folders over an hour old). A corrupt or unreadable entry is treated as a miss and replaced; a failed write is logged as a warning. Neither is fatal. Normalization warnings are logged when the model is rebuilt, not on a cache hit. Files are written with mode 0600 and folders 0700.
 6. **Normalized operation model** (one record per operation), built by `spec.Build` with [kin-openapi](https://github.com/getkin/kin-openapi), which also validates the document. Golden file: `testdata/golden/operations.json`.
    - `operationId`, method, path, tags, summary and description.
    - Parameters: path and query parameters, each with name, location, required, description, style, explode and schema (type, enum and so on). A header or cookie parameter is an error, since the binding can't send one.
@@ -245,7 +245,7 @@ A variable that is set but empty counts as unset.
 | `PAPERLESS_URL` | yes | `BaseURL`: absolute `http`/`https` URL with a host. No credentials, query or fragment. A trailing `/` is dropped. | |
 | `PAPERLESS_TOKEN` | yes | `Token`: not blank. Redacted in every `fmt`, `slog` and JSON output; only `Reveal()` returns it. The variable is removed from the process environment after it is read. | |
 | `PAPERLESS_MCP_READ_ONLY` | | `bool` | `false` |
-| `PAPERLESS_MCP_CACHE_DIR` | | `AbsPath`: absolute; need not exist | user cache dir (see 5.1) |
+| `PAPERLESS_MCP_CACHE_DIR` | | `AbsPath`: absolute; need not exist. Each instance gets a folder under it | user cache dir (see 5.1) |
 | `PAPERLESS_MCP_DOWNLOAD_DIR` | | `AbsPath` | temporary directory |
 | `PAPERLESS_MCP_UPLOAD_DIRS` | | `UploadDirs`: list split by the platform list separator (`:` on Unix, `;` on Windows). Every entry must be an absolute, existing directory, stored with symlinks resolved. If any entry is bad, startup fails. | none (uploads disabled) |
 | `PAPERLESS_MCP_HTTP_TIMEOUT` | | `PositiveDuration` | `30s` (per API call) |
@@ -257,7 +257,7 @@ A variable that is set but empty counts as unset.
 **Unknown keys.** At startup, any variable that starts with `PAPERLESS_MCP_` but is not in this table is logged as a warning, since it is probably a typo. `config.UnknownKeys` finds them.
 
 **Rules that span fields** are enforced where they are used, not in the config package:
-- the default cache directory, which depends on the URL, is chosen by the spec cache (#7);
+- the cache directory, which depends on the URL, is chosen by `spec.OpenCache` (5.1.4);
 - the download directory is never an upload root, and every upload path is resolved and checked for containment when the upload happens, not only at startup (#14).
 
 ### 5.6 Server instructions

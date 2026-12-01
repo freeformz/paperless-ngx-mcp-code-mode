@@ -29,11 +29,11 @@ return { tagged: ids.length };
 go install github.com/freeformz/paperless-ngx-mcp-code-mode/cmd/paperless-ngx-mcp-code-mode@latest
 ```
 
-The binary doesn't do much yet. `paperless-ngx-mcp-code-mode mcp` checks the configuration, fetches your instance's API schema (which also checks the token and that the instance supports API version 10), validates it, builds the operation model and the TypeScript declarations, logs what it got to stderr and exits. Any problem exits non-zero with a message saying what to fix. The MCP server itself lands with [#8](https://github.com/freeformz/paperless-ngx-mcp-code-mode/issues/8).
+The binary doesn't do much yet. `paperless-ngx-mcp-code-mode mcp` checks the configuration, fetches your instance's API schema (which also checks the token and that the instance supports API version 10), validates it, builds the operation model and the TypeScript declarations (or loads them from its cache), logs what it got to stderr and exits. Any problem exits non-zero with a message saying what to fix. The MCP server itself lands with [#8](https://github.com/freeformz/paperless-ngx-mcp-code-mode/issues/8).
 
 ## How it works
 
-- The server fetches the API schema from your instance at startup (`/api/schema/`). It builds an operation index and TypeScript types from it, and caches them on disk under the schema's hash.
+- The server fetches the API schema from your instance at startup (`/api/schema/`). It builds an operation index and TypeScript types from it, and caches them on disk under the schema's hash, so a later start with the same schema skips that work.
 - The sandbox has no network, filesystem or environment access. Every API call goes through host functions that check it against the spec and add the auth token. Scripts never see the token.
 - With `PAPERLESS_MCP_READ_ONLY=true`, every write is blocked.
 
@@ -46,7 +46,7 @@ Everything is set through environment variables. If a value is invalid, the serv
 | `PAPERLESS_URL` | yes | |
 | `PAPERLESS_TOKEN` | yes | |
 | `PAPERLESS_MCP_READ_ONLY` | | `false` |
-| `PAPERLESS_MCP_CACHE_DIR` | | user cache dir |
+| `PAPERLESS_MCP_CACHE_DIR` | | user cache dir; each instance gets its own folder under it |
 | `PAPERLESS_MCP_DOWNLOAD_DIR` | | temporary directory |
 | `PAPERLESS_MCP_UPLOAD_DIRS` | | none (uploads are disabled); separated by `:` on Unix and `;` on Windows |
 | `PAPERLESS_MCP_HTTP_TIMEOUT` | | `30s` |
