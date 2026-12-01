@@ -35,16 +35,17 @@ make test           # go test -race ./...
 make test-coverage  # coverage report (CI requires at least 70%)
 make lint           # vet + staticcheck + test
 make schema-fixture # regenerate testdata/schema.json from the pinned image (see testdata/README.md)
+go test ./internal/spec -run TestModelGolden -update   # regenerate testdata/golden/operations.json; review the diff
 go test ./internal/spec -run TestName   # run a single test
 ```
 
 ## Layout
 
-- `cmd/paperless-ngx-mcp-code-mode/` holds the cobra CLI. `mcp` parses the config and fetches the schema; it is a stub until the server arrives with #8.
+- `cmd/paperless-ngx-mcp-code-mode/` holds the cobra CLI. `mcp` parses the config, fetches the schema and builds the operation model; it is a stub until the server arrives with #8.
 - `internal/` holds the packages below. Each one is created by the issue that needs it, so there are no empty placeholders:
   - `config`: the env config, built on caarlos0/env, with self-validating field types
   - `paperless`: the HTTP client: token and pinned API version on every request, requests only to `PAPERLESS_URL`'s origin, no redirects followed, no proxy, no token in errors (#4)
-  - `spec`: schema fetch, the normalized model, `.d.ts` generation and the disk cache (#4–#7)
+  - `spec`: schema fetch, the normalized model (`Build`, on kin-openapi, with `fixes.go` for known schema mistakes), `.d.ts` generation and the disk cache (#4–#7)
   - `server`: the MCP stdio server and its tools (#8)
   - `search`: the bleve index (#9)
   - `sandbox`: the qjs runtime and the `api` binding (#10, #11)
