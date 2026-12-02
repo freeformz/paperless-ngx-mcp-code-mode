@@ -18,7 +18,7 @@ These are from the PRD. Don't drift from them without updating it.
   - Each field's type validates the value in its own `UnmarshalText`. Don't add a `Validate()` function.
   - Config field types must not be structs with exported fields, and must not be slices of structs: env recurses into those as nested config.
   - Test the types themselves. Don't test env, for example by setting variables and calling `env.ParseAs`.
-- **API spec:** fetched live from `{PAPERLESS_URL}/api/schema/` at startup. If the fetch fails, the server exits non-zero. The processed artifacts (operation model, `.d.ts`, bleve index) are cached on disk, keyed by `sha256(schema) + processorVersion`. Bump `processorVersion` whenever their format changes.
+- **API spec:** fetched live from `{PAPERLESS_URL}/api/schema/` at startup. If the fetch fails, the server exits non-zero. The processed artifacts (operation model, `.d.ts`, bleve index) are cached on disk, keyed by `sha256(schema) + processorVersion`. Bump `spec.ProcessorVersion` whenever their format changes; `TestProcessorVersion` fails when a golden file changes without a bump.
 - **Sandbox:** JS/TS runs on `fastschema/qjs` (QuickJS on wazero), and TypeScript types are stripped with esbuild. Each call gets a fresh runtime. There is no network, filesystem or env access, and the API token never enters the sandbox.
 - **Typed binding:** `api.<operationId>(params?, body?)`. `params` is a flat object of path and query parameters, named exactly as in the spec; `body` is the request body. The host validates every call against the spec before sending it, and unknown parameters are errors.
 - **Read-only mode:** `PAPERLESS_MCP_READ_ONLY` blocks write operations, except those on an explicit allow-list of read-only POSTs.
@@ -41,7 +41,7 @@ go test ./internal/spec -run TestName   # run a single test
 
 ## Layout
 
-- `cmd/paperless-ngx-mcp-code-mode/` holds the cobra CLI. `mcp` parses the config, fetches the schema, builds the operation model and generates the TypeScript declarations; it is a stub until the server arrives with #8.
+- `cmd/paperless-ngx-mcp-code-mode/` holds the cobra CLI. `mcp` parses the config, fetches the schema, then loads the operation model and TypeScript declarations from the cache or builds and caches them; it is a stub until the server arrives with #8.
 - `internal/` holds the packages below. Each one is created by the issue that needs it, so there are no empty placeholders:
   - `config`: the env config, built on caarlos0/env, with self-validating field types
   - `paperless`: the HTTP client: token and pinned API version on every request, requests only to `PAPERLESS_URL`'s origin, no redirects followed, no proxy, no token in errors (#4)
