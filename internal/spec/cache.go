@@ -37,6 +37,13 @@ const (
 // tmpPrefix starts the name of an entry being written.
 const tmpPrefix = ".tmp-"
 
+// lockPrefix starts the name of the lock file that serializes publishing and
+// pruning the entries of one processor version.
+const lockPrefix = ".lock-v"
+
+// lockWait is how long Store waits for another server to release the lock.
+var lockWait = 10 * time.Second
+
 // staleTmp is how old an unfinished entry must be before Store removes it:
 // a younger one may belong to a server that is starting now.
 const staleTmp = time.Hour
@@ -186,26 +193,80 @@ func (c Cache) Store(key string, doc *Document, a *Artifacts) error {
 	}
 
 	entry := entryName(key)
-	path := filepath.Join(c.dir, entry)
-	if err := os.Rename(tmp, path); err != nil {
-		// The entry exists. If it loads, another server starting at the
-		// same time wrote it first. Otherwise it is the corrupt entry that
-		// missed: replace it.
-		if _, lerr := c.Load(key); lerr != nil {
-			if err := os.RemoveAll(path); err != nil {
-				return err
-			}
-			if err := os.Rename(tmp, path); err != nil {
-				return err
-			}
-		}
+	_, version, _ := strings.Cut(key, ":")
+	release, err := c.lock(version)
+	if err != nil {
+		return err
+	}
+	defer release()
+	if err := c.publish(tmp, key); err != nil {
+		return err
 	}
 	return c.prune(entry)
 }
 
-// prune removes the instance's entries other than keep, and unfinished ones
-// old enough to be abandoned. It leaves anything else in the folder alone.
+// publish renames the finished entry tmp into place as key's entry. The
+// caller holds the version's lock, so only servers of other versions, which
+// use other entry names, can act at the same time.
+func (c Cache) publish(tmp, key string) error {
+	path := filepath.Join(c.dir, entryName(key))
+	err := os.Rename(tmp, path)
+	if err == nil {
+		return nil
+	}
+	// The entry exists. If it loads, another server wrote it first.
+	if _, lerr := c.Load(key); lerr == nil {
+		return nil
+	}
+	// It is the corrupt entry that missed. Move it aside in one step, so
+	// a server reading it sees a whole entry or none, then put ours there.
+	aside := tmp + "-old"
+	if err := os.Rename(path, aside); err != nil {
+		return err
+	}
+	defer os.RemoveAll(aside)
+	return os.Rename(tmp, path)
+}
+
+// lock takes the lock for version's entries, waiting up to lockWait for
+// another server to release it. The returned func releases it.
+func (c Cache) lock(version string) (func(), error) {
+	name := filepath.Join(c.dir, lockPrefix+version)
+	f, err := os.OpenFile(name, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	deadline := time.Now().Add(lockWait)
+	for {
+		ok, err := tryLock(f)
+		if err != nil {
+			f.Close()
+			return nil, fmt.Errorf("locking %s: %w", name, err)
+		}
+		if ok {
+			return func() {
+				_ = unlock(f)
+				f.Close()
+			}, nil
+		}
+		if time.Now().After(deadline) {
+			f.Close()
+			return nil, fmt.Errorf("locking %s: another server held it for over %v", name, lockWait)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// prune removes the entries of keep's processor version other than keep, so
+// each version keeps only its latest entry, and unfinished entries old enough
+// to be abandoned. Entries of other versions belong to other builds of the
+// server, which may run against the same instance, so they stay. The caller
+// holds keep's version lock.
 func (c Cache) prune(keep string) error {
+	_, version, ok := entryParts(keep)
+	if !ok {
+		return fmt.Errorf("%q isn't an entry name", keep)
+	}
 	entries, err := os.ReadDir(c.dir)
 	if err != nil {
 		return err
@@ -222,9 +283,10 @@ func (c Cache) prune(keep string) error {
 			if err != nil || time.Since(info.ModTime()) < staleTmp {
 				continue
 			}
-		case isEntryName(name):
 		default:
-			continue
+			if _, v, ok := entryParts(name); !ok || v != version {
+				continue
+			}
 		}
 		if err := os.RemoveAll(filepath.Join(c.dir, name)); err != nil {
 			errs = append(errs, err)
@@ -233,18 +295,20 @@ func (c Cache) prune(keep string) error {
 	return errors.Join(errs...)
 }
 
-// isEntryName reports whether name looks like an entry folder: 16 hex
-// digits, "-v" and a version number.
-func isEntryName(name string) bool {
-	hash, version, ok := strings.Cut(name, "-v")
+// entryParts splits an entry folder's name, 16 hex digits, "-v" and a
+// version number, into its hash and version. ok is false for any other name.
+func entryParts(name string) (hash, version string, ok bool) {
+	hash, version, ok = strings.Cut(name, "-v")
 	if !ok || len(hash) != 16 {
-		return false
+		return "", "", false
 	}
 	if _, err := hex.DecodeString(hash); err != nil {
-		return false
+		return "", "", false
 	}
-	_, err := strconv.Atoi(version)
-	return err == nil
+	if _, err := strconv.Atoi(version); err != nil {
+		return "", "", false
+	}
+	return hash, version, true
 }
 
 // Outcome says how Process got its Artifacts.

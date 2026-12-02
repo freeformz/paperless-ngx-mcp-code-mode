@@ -137,7 +137,13 @@ func TestProcess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(entries) != 1 || entries[0].Name() != entryName(Key(&changed)) {
+	var dirs []string
+	for _, e := range entries {
+		if e.IsDir() {
+			dirs = append(dirs, e.Name())
+		}
+	}
+	if len(dirs) != 1 || dirs[0] != entryName(Key(&changed)) {
 		t.Errorf("entries = %v, want only %s", entries, entryName(Key(&changed)))
 	}
 }
@@ -308,8 +314,8 @@ func TestCacheConcurrentStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(entries) != 1 {
-		t.Errorf("entries = %v, want one", entries)
+	if countDirs(entries) != 1 {
+		t.Errorf("entries = %v, want one folder", entries)
 	}
 	if _, err := c.Load(Key(doc)); err != nil {
 		t.Errorf("Load() = %v", err)
@@ -319,10 +325,11 @@ func TestCacheConcurrentStore(t *testing.T) {
 func TestCachePrune(t *testing.T) {
 	c, _, dir := stored(t)
 	other := filepath.Join(c.Dir(), "0123456789abcdef-v1")
+	otherVersion := filepath.Join(c.Dir(), "0123456789abcdef-v0")
 	fresh := filepath.Join(c.Dir(), tmpPrefix+"fresh")
 	stale := filepath.Join(c.Dir(), tmpPrefix+"stale")
 	keep := filepath.Join(c.Dir(), "not-ours")
-	for _, d := range []string{other, fresh, stale, keep} {
+	for _, d := range []string{other, otherVersion, fresh, stale, keep} {
 		if err := os.Mkdir(d, 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -334,12 +341,136 @@ func TestCachePrune(t *testing.T) {
 	if err := c.prune(filepath.Base(dir)); err != nil {
 		t.Fatal(err)
 	}
-	for d, want := range map[string]bool{dir: true, other: false, fresh: true, stale: false, keep: true} {
+	for d, want := range map[string]bool{dir: true, other: false, otherVersion: true, fresh: true, stale: false, keep: true} {
 		_, err := os.Stat(d)
 		if got := err == nil; got != want {
 			t.Errorf("%s exists: %v, want %v", filepath.Base(d), got, want)
 		}
 	}
+}
+
+func TestCacheConcurrentCorruptReplace(t *testing.T) {
+	c, key, dir := stored(t)
+	writeFile(t, filepath.Join(dir, dtsFile), "broken")
+	doc := fixtureDocument(t)
+	m, _ := buildFixture(t)
+	a := &Artifacts{Model: m, DTS: []byte("declare const api: unknown;\n")}
+	var wg sync.WaitGroup
+	errs := make([]error, 8)
+	for i := range errs {
+		wg.Go(func() { errs[i] = c.Store(key, doc, a) })
+	}
+	wg.Wait()
+	for _, err := range errs {
+		if err != nil {
+			t.Errorf("Store() = %v", err)
+		}
+	}
+	got, err := c.Load(key)
+	if err != nil {
+		t.Fatalf("Load() = %v", err)
+	}
+	if !bytes.Equal(got.DTS, a.DTS) {
+		t.Error("the corrupt entry is still there")
+	}
+	entries, err := os.ReadDir(c.Dir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := countDirs(entries); n != 1 {
+		t.Errorf("%d folders left, want 1: %v", n, entries)
+	}
+}
+
+func TestCacheConcurrentSchemas(t *testing.T) {
+	c := testCache(t)
+	doc := fixtureDocument(t)
+	m, _ := buildFixture(t)
+	a := &Artifacts{Model: m, DTS: []byte("declare const api: unknown;\n")}
+	keys := make([]string, 6)
+	for i := range keys {
+		keys[i] = strings.Repeat(string(rune('a'+i)), 64) + ":1"
+	}
+	var wg sync.WaitGroup
+	errs := make([]error, len(keys))
+	for i, key := range keys {
+		wg.Go(func() { errs[i] = c.Store(key, doc, a) })
+	}
+	wg.Wait()
+	for _, err := range errs {
+		if err != nil {
+			t.Errorf("Store() = %v", err)
+		}
+	}
+	entries, err := os.ReadDir(c.Dir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := countDirs(entries); n != 1 {
+		t.Fatalf("%d folders left, want the latest entry only: %v", n, entries)
+	}
+	loaded := 0
+	for _, key := range keys {
+		if _, err := c.Load(key); err == nil {
+			loaded++
+		}
+	}
+	if loaded != 1 {
+		t.Errorf("%d entries load, want 1", loaded)
+	}
+}
+
+func TestCacheKeepsOtherVersions(t *testing.T) {
+	c := testCache(t)
+	doc := fixtureDocument(t)
+	m, _ := buildFixture(t)
+	a := &Artifacts{Model: m, DTS: []byte("declare const api: unknown;\n")}
+	// Another build of the server, with another processor version, cached
+	// the same schema.
+	older := doc.SHA256 + ":0"
+	if err := c.Store(older, doc, a); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Store(Key(doc), doc, a); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{older, Key(doc)} {
+		if _, err := c.Load(key); err != nil {
+			t.Errorf("Load(%s) = %v", key, err)
+		}
+	}
+}
+
+func TestCacheLockTimeout(t *testing.T) {
+	c, key, _ := stored(t)
+	release, err := c.lock("1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	old := lockWait
+	lockWait = 100 * time.Millisecond
+	defer func() { lockWait = old }()
+
+	doc := fixtureDocument(t)
+	m, _ := buildFixture(t)
+	err = c.Store(key, doc, &Artifacts{Model: m})
+	if err == nil || !strings.Contains(err.Error(), "another server held it") {
+		t.Errorf("Store() = %v, want a lock timeout", err)
+	}
+	if _, err := c.Load(key); err != nil {
+		t.Errorf("the entry was disturbed: %v", err)
+	}
+}
+
+func countDirs(entries []os.DirEntry) int {
+	n := 0
+	for _, e := range entries {
+		if e.IsDir() {
+			n++
+		}
+	}
+	return n
 }
 
 func TestStoreNothing(t *testing.T) {
