@@ -64,7 +64,7 @@ The users are LLM agents: Claude, OpenAI and Google models, running in MCP clien
 4. Cache directory: `<base>/<sha256(PAPERLESS_URL)[:12]>/`, where `<base>` is `PAPERLESS_MCP_CACHE_DIR` or, by default, `os.UserCacheDir()/paperless-ngx-mcp-code-mode`. One base can serve several instances. Each key gets its own entry folder, `<schema sha256[:16]>-v<processorVersion>/`, holding:
    - `manifest.json`: the key, schema hash and `info.version`, creation time, processor version, and the sha256 of every other file. It is written last.
    - `operations.json`: the normalized operation model (see 5.1.6).
-   - `api.d.ts`: the generated TypeScript declarations (used by `describe`).
+   - `api.d.ts`: the generated TypeScript declarations, for the sandbox. `describe` renders from the model with `spec.Renderer`, at the depth it is asked for.
    - `index.bleve/`: the persisted bleve index.
 5. If the entry's `manifest.json` matches the key and every file matches its hash, load the cached artifacts and do no processing. Otherwise, process the spec, write it to a temporary folder (`.tmp-*`), and rename that folder into place atomically, then remove the instance's older entries of the same processor version (and `.tmp-*` folders over an hour old). Each processor version keeps its latest entry, so different builds of the server against the same instance don't evict each other. Publishing and pruning hold a per-version lock file (`.lock-v<N>`, `flock` on Unix and `LockFileEx` on Windows), waiting up to 10s for another server. A corrupt or unreadable entry is treated as a miss and replaced: it is moved aside in one rename, so readers see a whole entry or none; a failed write is logged as a warning. Neither is fatal. Normalization warnings are logged when the model is rebuilt, not on a cache hit. Files are written with mode 0600 and folders 0700.
 6. **Normalized operation model** (one record per operation), built by `spec.Build` with [kin-openapi](https://github.com/getkin/kin-openapi), which also validates the document. Golden file: `testdata/golden/operations.json`.
@@ -109,16 +109,24 @@ Input: `{ query?: string, code?: string, limit?: number }`. Exactly one of `quer
 
 ### 5.3 `describe` tool
 
-Input: `{ operation: string }`, an operationId. A close miss returns an error that lists the nearest fuzzy matches.
+Input: `{ operation: string, depth?: integer }`.
+- `operation` is an operationId or a schema name, bare (`Document`) or as a reference (`#/components/schemas/Document`). An exact operationId wins; no operationId in 3.5.1 equals a schema name, and a test checks that. `DownloadedFile`, what binary operations return, can be described too.
+- `depth` (0 to 3, default 1) is how many levels of named types are inlined. For an operation it counts from the types of its params, body and result, so depth 0 names them all. For a schema it counts from its own properties, so depth 0 shows the properties and names their types.
+- Unknown or malformed arguments are errors (mcp-go's input-schema validation, with `additionalProperties: false`).
 
-Output, as compact text or JSON:
-- The TS signature of `api.<operationId>`, with JSDoc taken from the summary and description.
-- Parameters, the body shape and the 2xx response shape. These are rendered as TS types, with `$ref`s inlined up to a depth limit and named references after that. A named schema can be requested by passing `operation: "#/components/schemas/Name"`.
-- Notes:
-  - write, and whether it is blocked by read-only mode;
-  - binary response, with what the call returns;
+Output is plain text:
+- The TS signature of `api.<operationId>`, with JSDoc taken from the summary and description, rendered by `spec.Renderer` at the requested depth; for a schema, its declaration.
+- `Notes:`, with the lines that apply:
+  - write, and whether read-only mode blocks it;
+  - binary response, with what the call returns (`DownloadedFile`);
   - paginated, with a hint to use `api.paginate`;
-  - multipart upload, with the file-path convention.
+  - multipart upload, with the file-path convention;
+  - deprecated.
+- `Types by name:`, the types left as names, each of which `describe` can show.
+
+Every failure is a tool result with `isError`, which the model sees, rather than a protocol error. A name that is neither an operation nor a schema is an error. Fuzzy "did you mean" suggestions come with the search index (#9) through `server.Options.Suggest`; until then the error points to `search`. Whether an operation is blocked comes from `server.Options.Blocked`, which the read-only allow-list (#12) and `execute` (#10) share.
+
+There is no size cap: the output is the API's real surface. With 3.5.1, the largest outputs are `documents_list` at depth 0 (about 5.2KB, 114 query parameters, which depth doesn't change) and `SearchResult` at depths 1 to 3 (about 9.4KB, 15KB and 16.3KB). `TestDescribeEverything` logs them. `testdata/golden/describe.txt` shows a few operations and schemas at the default depth.
 
 ### 5.4 `execute` tool
 
@@ -267,6 +275,8 @@ The server instructions string should be short, under about 300 tokens. It cover
 - the conventions: return the value you want, filter and aggregate in code, and use paginate;
 - a few paperless gotchas that the spec doesn't express, such as `custom_field_query` syntax and the fact that bulk operations return task IDs.
 
+The instructions are `server.Instructions`, about 970 bytes; `TestBudget` fails them over 1,200. For now they include the `custom_field_query` syntax, checked against `CustomFieldQueryParser` in the 3.5.1 image, though only `documents_list` takes it.
+
 The ~15KB of instructions in the existing server is the anti-pattern to avoid. Gotchas that apply to a single operation belong in that operation's `describe` notes. They can come from a small curated overlay file embedded in the binary.
 
 ### 5.7 Upstream schema fixes
@@ -284,7 +294,7 @@ Known so far, from the 3.5 schema:
 
 ## 6. Non-functional requirements
 
-- **Context cost:** the three tool definitions together with the instructions should total under about 2k tokens. Measure this against the existing server and record both numbers.
+- **Context cost:** the three tool definitions together with the instructions should total under about 2k tokens. Measure this against the existing server and record both numbers. With #8, `describe`'s definition is 793 bytes and the instructions 967 bytes, about 450 tokens together, placeholders for `search` and `execute` excluded; `TestBudget` logs both.
 - **Startup:** a warm cache starts in under about 1s, excluding the schema fetch. A cold cache starts in under about 5s.
 - **Build:** pure Go with `CGO_ENABLED=0`. Cross-compiles for darwin, linux and windows on amd64 and arm64, like the existing goreleaser setup.
 - **Security:** follows the isolation rules in 5.4. Redirects are never followed: a 3xx is an error that names where `PAPERLESS_URL` redirects. The client refuses any request outside `PAPERLESS_URL`'s origin, and ignores `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`, so the token goes nowhere else. A caller's own `Accept` header gets the pinned `version` added to each media range that lacks one. The token is redacted from logs and errors.
@@ -343,7 +353,7 @@ Exit: end-to-end scripts against the mock server, plus a manual smoke test again
 | The schema may differ by user or permissions | Checked on 3.5.1: it doesn't (admin, no-permission user and anonymous are byte-identical). The cache is keyed by schema hash anyway. |
 | Size of binary and dependencies (bleve, esbuild, wazero with the qjs wasm) | Not a priority. Check for surprises only when the dependencies land. |
 | Models may not know paperless semantics, even with the spec | Short per-operation notes from the overlay. Phase 6 evaluation. |
-| How large typical `describe` output is for big serializers (Document, Workflow) | Depth-limited inlining; tune in phase 1. `testdata/golden/signatures.txt` shows depths 0 to 2: depth 1 inlines `Document` (about 2.5KB for `documents_partial_update`). The whole `api.d.ts` is about 134KB for 3.5.1, and is never sent whole. |
+| How large typical `describe` output is for big serializers (Document, Workflow) | Depth-limited inlining, default depth 1, no cap (see 5.3). `testdata/golden/signatures.txt` shows depths 0 to 2: depth 1 inlines `Document` (about 2.5KB for `documents_partial_update`). The largest outputs are `documents_list` (5.2KB at any depth) and `SearchResult` (9.4KB at depth 1). The whole `api.d.ts` is about 134KB for 3.5.1, and is never sent whole. Revisit with usage data. |
 | POST operations that only read | Explicit allow-list by operationId; document it. |
 | The spec misdeclares some response content types (for example downloads declared as JSON) | Their schemas say `format: binary`, which `isBinaryResponse` uses; also detect binary responses from the `Content-Type` at runtime. Report upstream (5.7). |
 | Ergonomics of the positional `(params, body)` call shape for models | Measure in the phase 6 evaluation. The alternative is a single object with a reserved `body` key, which nothing in the spec currently collides with. |
