@@ -3229,28 +3229,16 @@ interface Api {
     id: number;
   }, body: ApplicationConfigurationRequest): Promise<ApplicationConfiguration>;
 
-  /**
-   * Mixin to add document count to queryset, permissions-aware if needed
-   *
-   * POST /api/correspondents/
-   */
+  /** POST /api/correspondents/ */
   correspondents_create(params: {}, body: CorrespondentRequest): Promise<Correspondent>;
 
-  /**
-   * Mixin to add document count to queryset, permissions-aware if needed
-   *
-   * DELETE /api/correspondents/{id}/
-   */
+  /** DELETE /api/correspondents/{id}/ */
   correspondents_destroy(params: {
     /** A unique integer value identifying this correspondent. */
     id: number;
   }): Promise<void>;
 
-  /**
-   * Mixin to add document count to queryset, permissions-aware if needed
-   *
-   * GET /api/correspondents/
-   */
+  /** GET /api/correspondents/ */
   correspondents_list(params?: {
     full_perms?: boolean;
     id?: number;
@@ -3268,59 +3256,35 @@ interface Api {
     page_size?: number;
   }): Promise<PaginatedCorrespondentList>;
 
-  /**
-   * Mixin to add document count to queryset, permissions-aware if needed
-   *
-   * PATCH /api/correspondents/{id}/
-   */
+  /** PATCH /api/correspondents/{id}/ */
   correspondents_partial_update(params: {
     /** A unique integer value identifying this correspondent. */
     id: number;
   }, body?: PatchedCorrespondentRequest): Promise<Correspondent>;
 
-  /**
-   * Mixin to add document count to queryset, permissions-aware if needed
-   *
-   * GET /api/correspondents/{id}/
-   */
+  /** GET /api/correspondents/{id}/ */
   correspondents_retrieve(params: {
     full_perms?: boolean;
     /** A unique integer value identifying this correspondent. */
     id: number;
   }): Promise<Correspondent>;
 
-  /**
-   * Mixin to add document count to queryset, permissions-aware if needed
-   *
-   * PUT /api/correspondents/{id}/
-   */
+  /** PUT /api/correspondents/{id}/ */
   correspondents_update(params: {
     /** A unique integer value identifying this correspondent. */
     id: number;
   }, body: CorrespondentRequest): Promise<Correspondent>;
 
-  /**
-   * Mixin to add document count to queryset, permissions-aware if needed
-   *
-   * POST /api/custom_fields/
-   */
+  /** POST /api/custom_fields/ */
   custom_fields_create(params: {}, body: CustomFieldRequest): Promise<CustomField>;
 
-  /**
-   * Mixin to add document count to queryset, permissions-aware if needed
-   *
-   * DELETE /api/custom_fields/{id}/
-   */
+  /** DELETE /api/custom_fields/{id}/ */
   custom_fields_destroy(params: {
     /** A unique integer value identifying this custom field. */
     id: number;
   }): Promise<void>;
 
-  /**
-   * Mixin to add document count to queryset, permissions-aware if needed
-   *
-   * GET /api/custom_fields/
-   */
+  /** GET /api/custom_fields/ */
   custom_fields_list(params?: {
     id?: number;
     /** Multiple values may be separated by commas. */
@@ -3337,31 +3301,19 @@ interface Api {
     page_size?: number;
   }): Promise<PaginatedCustomFieldList>;
 
-  /**
-   * Mixin to add document count to queryset, permissions-aware if needed
-   *
-   * PATCH /api/custom_fields/{id}/
-   */
+  /** PATCH /api/custom_fields/{id}/ */
   custom_fields_partial_update(params: {
     /** A unique integer value identifying this custom field. */
     id: number;
   }, body?: PatchedCustomFieldRequest): Promise<CustomField>;
 
-  /**
-   * Mixin to add document count to queryset, permissions-aware if needed
-   *
-   * GET /api/custom_fields/{id}/
-   */
+  /** GET /api/custom_fields/{id}/ */
   custom_fields_retrieve(params: {
     /** A unique integer value identifying this custom field. */
     id: number;
   }): Promise<CustomField>;
 
-  /**
-   * Mixin to add document count to queryset, permissions-aware if needed
-   *
-   * PUT /api/custom_fields/{id}/
-   */
+  /** PUT /api/custom_fields/{id}/ */
   custom_fields_update(params: {
     /** A unique integer value identifying this custom field. */
     id: number;
@@ -3383,28 +3335,16 @@ interface Api {
     slug?: string;
   }[]>;
 
-  /**
-   * Mixin to add document count to queryset, permissions-aware if needed
-   *
-   * POST /api/document_types/
-   */
+  /** POST /api/document_types/ */
   document_types_create(params: {}, body: DocumentTypeRequest): Promise<DocumentType>;
 
-  /**
-   * Mixin to add document count to queryset, permissions-aware if needed
-   *
-   * DELETE /api/document_types/{id}/
-   */
+  /** DELETE /api/document_types/{id}/ */
   document_types_destroy(params: {
     /** A unique integer value identifying this document type. */
     id: number;
   }): Promise<void>;
 
-  /**
-   * Mixin to add document count to queryset, permissions-aware if needed
-   *
-   * GET /api/document_types/
-   */
+  /** GET /api/document_types/ */
   document_types_list(params?: {
     full_perms?: boolean;
     id?: number;
@@ -3422,32 +3362,20 @@ interface Api {
     page_size?: number;
   }): Promise<PaginatedDocumentTypeList>;
 
-  /**
-   * Mixin to add document count to queryset, permissions-aware if needed
-   *
-   * PATCH /api/document_types/{id}/
-   */
+  /** PATCH /api/document_types/{id}/ */
   document_types_partial_update(params: {
     /** A unique integer value identifying this document type. */
     id: number;
   }, body?: PatchedDocumentTypeRequest): Promise<DocumentType>;
 
-  /**
-   * Mixin to add document count to queryset, permissions-aware if needed
-   *
-   * GET /api/document_types/{id}/
-   */
+  /** GET /api/document_types/{id}/ */
   document_types_retrieve(params: {
     full_perms?: boolean;
     /** A unique integer value identifying this document type. */
     id: number;
   }): Promise<DocumentType>;
 
-  /**
-   * Mixin to add document count to queryset, permissions-aware if needed
-   *
-   * PUT /api/document_types/{id}/
-   */
+  /** PUT /api/document_types/{id}/ */
   document_types_update(params: {
     /** A unique integer value identifying this document type. */
     id: number;
@@ -3473,22 +3401,14 @@ interface Api {
    */
   documents_delete(params?: {}, body?: DeleteDocumentsRequest): Promise<DeleteDocumentsResult>;
 
-  /**
-   * Prefetch Django-Guardian permissions for a list before serialization, to avoid N+1 queries.
-   *
-   * DELETE /api/documents/{id}/versions/{version_id}/
-   */
+  /** DELETE /api/documents/{id}/versions/{version_id}/ */
   documents_delete_version(params: {
     /** A unique integer value identifying this document. */
     id: number;
     version_id: number;
   }): Promise<void>;
 
-  /**
-   * Prefetch Django-Guardian permissions for a list before serialization, to avoid N+1 queries.
-   *
-   * DELETE /api/documents/{id}/
-   */
+  /** DELETE /api/documents/{id}/ */
   documents_destroy(params: {
     /** A unique integer value identifying this document. */
     id: number;
@@ -3767,11 +3687,7 @@ interface Api {
     id: number;
   }): Promise<Notes[]>;
 
-  /**
-   * Prefetch Django-Guardian permissions for a list before serialization, to avoid N+1 queries.
-   *
-   * PATCH /api/documents/{id}/
-   */
+  /** PATCH /api/documents/{id}/ */
   documents_partial_update(params: {
     /** A unique integer value identifying this document. */
     id: number;
@@ -3820,11 +3736,7 @@ interface Api {
     id: number;
   }): Promise<Document>;
 
-  /**
-   * Prefetch Django-Guardian permissions for a list before serialization, to avoid N+1 queries.
-   *
-   * GET /api/documents/{id}/root/
-   */
+  /** GET /api/documents/{id}/root/ */
   documents_root(params: {
     /** A unique integer value identifying this document. */
     id: number;
@@ -3864,31 +3776,19 @@ interface Api {
     id: number;
   }): Promise<DownloadedFile>;
 
-  /**
-   * Prefetch Django-Guardian permissions for a list before serialization, to avoid N+1 queries.
-   *
-   * PUT /api/documents/{id}/
-   */
+  /** PUT /api/documents/{id}/ */
   documents_update(params: {
     /** A unique integer value identifying this document. */
     id: number;
   }, body: DocumentRequest): Promise<Document>;
 
-  /**
-   * Prefetch Django-Guardian permissions for a list before serialization, to avoid N+1 queries.
-   *
-   * POST /api/documents/{id}/update_version/
-   */
+  /** POST /api/documents/{id}/update_version/ */
   documents_update_version(params: {
     /** A unique integer value identifying this document. */
     id: number;
   }, body: DocumentVersionRequest): Promise<string>;
 
-  /**
-   * Prefetch Django-Guardian permissions for a list before serialization, to avoid N+1 queries.
-   *
-   * PATCH /api/documents/{id}/versions/{version_id}/
-   */
+  /** PATCH /api/documents/{id}/versions/{version_id}/ */
   documents_update_version_label(params: {
     /** A unique integer value identifying this document. */
     id: number;
@@ -3967,28 +3867,16 @@ interface Api {
    */
   mail_account_test(params: {}, body: MailAccountRequest): Promise<MailAccountTestResponse>;
 
-  /**
-   * Pass a user object to serializer
-   *
-   * POST /api/mail_accounts/
-   */
+  /** POST /api/mail_accounts/ */
   mail_accounts_create(params: {}, body: MailAccountRequest): Promise<MailAccount>;
 
-  /**
-   * Pass a user object to serializer
-   *
-   * DELETE /api/mail_accounts/{id}/
-   */
+  /** DELETE /api/mail_accounts/{id}/ */
   mail_accounts_destroy(params: {
     /** A unique integer value identifying this mail account. */
     id: number;
   }): Promise<void>;
 
-  /**
-   * Pass a user object to serializer
-   *
-   * GET /api/mail_accounts/
-   */
+  /** GET /api/mail_accounts/ */
   mail_accounts_list(params?: {
     /** A page number within the paginated result set. */
     page?: number;
@@ -3996,58 +3884,34 @@ interface Api {
     page_size?: number;
   }): Promise<PaginatedMailAccountList>;
 
-  /**
-   * Pass a user object to serializer
-   *
-   * PATCH /api/mail_accounts/{id}/
-   */
+  /** PATCH /api/mail_accounts/{id}/ */
   mail_accounts_partial_update(params: {
     /** A unique integer value identifying this mail account. */
     id: number;
   }, body?: PatchedMailAccountRequest): Promise<MailAccount>;
 
-  /**
-   * Pass a user object to serializer
-   *
-   * GET /api/mail_accounts/{id}/
-   */
+  /** GET /api/mail_accounts/{id}/ */
   mail_accounts_retrieve(params: {
     /** A unique integer value identifying this mail account. */
     id: number;
   }): Promise<MailAccount>;
 
-  /**
-   * Pass a user object to serializer
-   *
-   * PUT /api/mail_accounts/{id}/
-   */
+  /** PUT /api/mail_accounts/{id}/ */
   mail_accounts_update(params: {
     /** A unique integer value identifying this mail account. */
     id: number;
   }, body: MailAccountRequest): Promise<MailAccount>;
 
-  /**
-   * Pass a user object to serializer
-   *
-   * POST /api/mail_rules/
-   */
+  /** POST /api/mail_rules/ */
   mail_rules_create(params: {}, body: MailRuleRequest): Promise<MailRule>;
 
-  /**
-   * Pass a user object to serializer
-   *
-   * DELETE /api/mail_rules/{id}/
-   */
+  /** DELETE /api/mail_rules/{id}/ */
   mail_rules_destroy(params: {
     /** A unique integer value identifying this mail rule. */
     id: number;
   }): Promise<void>;
 
-  /**
-   * Pass a user object to serializer
-   *
-   * GET /api/mail_rules/
-   */
+  /** GET /api/mail_rules/ */
   mail_rules_list(params?: {
     /** A page number within the paginated result set. */
     page?: number;
@@ -4055,31 +3919,19 @@ interface Api {
     page_size?: number;
   }): Promise<PaginatedMailRuleList>;
 
-  /**
-   * Pass a user object to serializer
-   *
-   * PATCH /api/mail_rules/{id}/
-   */
+  /** PATCH /api/mail_rules/{id}/ */
   mail_rules_partial_update(params: {
     /** A unique integer value identifying this mail rule. */
     id: number;
   }, body?: PatchedMailRuleRequest): Promise<MailRule>;
 
-  /**
-   * Pass a user object to serializer
-   *
-   * GET /api/mail_rules/{id}/
-   */
+  /** GET /api/mail_rules/{id}/ */
   mail_rules_retrieve(params: {
     /** A unique integer value identifying this mail rule. */
     id: number;
   }): Promise<MailRule>;
 
-  /**
-   * Pass a user object to serializer
-   *
-   * PUT /api/mail_rules/{id}/
-   */
+  /** PUT /api/mail_rules/{id}/ */
   mail_rules_update(params: {
     /** A unique integer value identifying this mail rule. */
     id: number;
@@ -4099,11 +3951,7 @@ interface Api {
    */
   processed_mail_bulk_delete(params: {}, body: BulkDeleteMailRequestRequest): Promise<BulkDeleteMailResponse>;
 
-  /**
-   * Pass a user object to serializer
-   *
-   * GET /api/processed_mail/
-   */
+  /** GET /api/processed_mail/ */
   processed_mail_list(params?: {
     /** Which field to use when ordering the results. */
     ordering?: string;
@@ -4115,11 +3963,7 @@ interface Api {
     status?: string;
   }): Promise<PaginatedProcessedMailList>;
 
-  /**
-   * Pass a user object to serializer
-   *
-   * GET /api/processed_mail/{id}/
-   */
+  /** GET /api/processed_mail/{id}/ */
   processed_mail_retrieve(params: {
     /** A unique integer value identifying this processed mail. */
     id: number;
@@ -4220,28 +4064,16 @@ interface Api {
    */
   run_task(params: {}, body: RunTaskRequest): Promise<RunTask>;
 
-  /**
-   * Prefetch Django-Guardian permissions for a list before serialization, to avoid N+1 queries.
-   *
-   * POST /api/saved_views/
-   */
+  /** POST /api/saved_views/ */
   saved_views_create(params: {}, body: SavedViewRequest): Promise<SavedView>;
 
-  /**
-   * Prefetch Django-Guardian permissions for a list before serialization, to avoid N+1 queries.
-   *
-   * DELETE /api/saved_views/{id}/
-   */
+  /** DELETE /api/saved_views/{id}/ */
   saved_views_destroy(params: {
     /** A unique integer value identifying this saved view. */
     id: number;
   }): Promise<void>;
 
-  /**
-   * Prefetch Django-Guardian permissions for a list before serialization, to avoid N+1 queries.
-   *
-   * GET /api/saved_views/
-   */
+  /** GET /api/saved_views/ */
   saved_views_list(params?: {
     full_perms?: boolean;
     /** Which field to use when ordering the results. */
@@ -4252,32 +4084,20 @@ interface Api {
     page_size?: number;
   }): Promise<PaginatedSavedViewList>;
 
-  /**
-   * Prefetch Django-Guardian permissions for a list before serialization, to avoid N+1 queries.
-   *
-   * PATCH /api/saved_views/{id}/
-   */
+  /** PATCH /api/saved_views/{id}/ */
   saved_views_partial_update(params: {
     /** A unique integer value identifying this saved view. */
     id: number;
   }, body?: PatchedSavedViewRequest): Promise<SavedView>;
 
-  /**
-   * Prefetch Django-Guardian permissions for a list before serialization, to avoid N+1 queries.
-   *
-   * GET /api/saved_views/{id}/
-   */
+  /** GET /api/saved_views/{id}/ */
   saved_views_retrieve(params: {
     full_perms?: boolean;
     /** A unique integer value identifying this saved view. */
     id: number;
   }): Promise<SavedView>;
 
-  /**
-   * Prefetch Django-Guardian permissions for a list before serialization, to avoid N+1 queries.
-   *
-   * PUT /api/saved_views/{id}/
-   */
+  /** PUT /api/saved_views/{id}/ */
   saved_views_update(params: {
     /** A unique integer value identifying this saved view. */
     id: number;
@@ -4307,28 +4127,16 @@ interface Api {
     query: string;
   }): Promise<SearchResult>;
 
-  /**
-   * Pass a user object to serializer
-   *
-   * POST /api/share_link_bundles/
-   */
+  /** POST /api/share_link_bundles/ */
   share_link_bundles_create(params: {}, body: ShareLinkBundleRequest): Promise<ShareLinkBundle>;
 
-  /**
-   * Pass a user object to serializer
-   *
-   * DELETE /api/share_link_bundles/{id}/
-   */
+  /** DELETE /api/share_link_bundles/{id}/ */
   share_link_bundles_destroy(params: {
     /** A unique integer value identifying this share link bundle. */
     id: number;
   }): Promise<void>;
 
-  /**
-   * Pass a user object to serializer
-   *
-   * GET /api/share_link_bundles/
-   */
+  /** GET /api/share_link_bundles/ */
   share_link_bundles_list(params?: {
     /** @format date */
     created__date__gt?: string;
@@ -4394,38 +4202,22 @@ interface Api {
     id: number;
   }, body: ShareLinkBundleRequest): Promise<ShareLinkBundle>;
 
-  /**
-   * Pass a user object to serializer
-   *
-   * GET /api/share_link_bundles/{id}/
-   */
+  /** GET /api/share_link_bundles/{id}/ */
   share_link_bundles_retrieve(params: {
     /** A unique integer value identifying this share link bundle. */
     id: number;
   }): Promise<ShareLinkBundle>;
 
-  /**
-   * Pass a user object to serializer
-   *
-   * POST /api/share_links/
-   */
+  /** POST /api/share_links/ */
   share_links_create(params?: {}, body?: ShareLinkRequest): Promise<ShareLink>;
 
-  /**
-   * Pass a user object to serializer
-   *
-   * DELETE /api/share_links/{id}/
-   */
+  /** DELETE /api/share_links/{id}/ */
   share_links_destroy(params: {
     /** A unique integer value identifying this share link. */
     id: number;
   }): Promise<void>;
 
-  /**
-   * Pass a user object to serializer
-   *
-   * GET /api/share_links/
-   */
+  /** GET /api/share_links/ */
   share_links_list(params?: {
     /** @format date */
     created__date__gt?: string;
@@ -4473,11 +4265,7 @@ interface Api {
     page_size?: number;
   }): Promise<PaginatedShareLinkList>;
 
-  /**
-   * Pass a user object to serializer
-   *
-   * GET /api/share_links/{id}/
-   */
+  /** GET /api/share_links/{id}/ */
   share_links_retrieve(params: {
     /** A unique integer value identifying this share link. */
     id: number;
@@ -4499,11 +4287,7 @@ interface Api {
    */
   status_retrieve(params?: {}): Promise<SystemStatus>;
 
-  /**
-   * Mixin to add document count to queryset, permissions-aware if needed
-   *
-   * POST /api/storage_paths/
-   */
+  /** POST /api/storage_paths/ */
   storage_paths_create(params: {}, body: StoragePathRequest): Promise<StoragePath>;
 
   /**
@@ -4517,11 +4301,7 @@ interface Api {
     id: number;
   }): Promise<void>;
 
-  /**
-   * Mixin to add document count to queryset, permissions-aware if needed
-   *
-   * GET /api/storage_paths/
-   */
+  /** GET /api/storage_paths/ */
   storage_paths_list(params?: {
     full_perms?: boolean;
     id?: number;
@@ -4543,21 +4323,13 @@ interface Api {
     path__istartswith?: string;
   }): Promise<PaginatedStoragePathList>;
 
-  /**
-   * Mixin to add document count to queryset, permissions-aware if needed
-   *
-   * PATCH /api/storage_paths/{id}/
-   */
+  /** PATCH /api/storage_paths/{id}/ */
   storage_paths_partial_update(params: {
     /** A unique integer value identifying this storage path. */
     id: number;
   }, body?: PatchedStoragePathRequest): Promise<StoragePath>;
 
-  /**
-   * Mixin to add document count to queryset, permissions-aware if needed
-   *
-   * GET /api/storage_paths/{id}/
-   */
+  /** GET /api/storage_paths/{id}/ */
   storage_paths_retrieve(params: {
     full_perms?: boolean;
     /** A unique integer value identifying this storage path. */
@@ -4571,38 +4343,22 @@ interface Api {
    */
   storage_paths_test(params: {}, body: StoragePathTestRequest): Promise<string>;
 
-  /**
-   * Mixin to add document count to queryset, permissions-aware if needed
-   *
-   * PUT /api/storage_paths/{id}/
-   */
+  /** PUT /api/storage_paths/{id}/ */
   storage_paths_update(params: {
     /** A unique integer value identifying this storage path. */
     id: number;
   }, body: StoragePathRequest): Promise<StoragePath>;
 
-  /**
-   * Mixin to add document count to queryset, permissions-aware if needed
-   *
-   * POST /api/tags/
-   */
+  /** POST /api/tags/ */
   tags_create(params: {}, body: TagRequest): Promise<Tag>;
 
-  /**
-   * Mixin to add document count to queryset, permissions-aware if needed
-   *
-   * DELETE /api/tags/{id}/
-   */
+  /** DELETE /api/tags/{id}/ */
   tags_destroy(params: {
     /** A unique integer value identifying this tag. */
     id: number;
   }): Promise<void>;
 
-  /**
-   * Build a children map once to avoid per-parent queries in the serializer.
-   *
-   * GET /api/tags/
-   */
+  /** GET /api/tags/ */
   tags_list(params?: {
     full_perms?: boolean;
     id?: number;
@@ -4622,32 +4378,20 @@ interface Api {
     page_size?: number;
   }): Promise<PaginatedTagList>;
 
-  /**
-   * Mixin to add document count to queryset, permissions-aware if needed
-   *
-   * PATCH /api/tags/{id}/
-   */
+  /** PATCH /api/tags/{id}/ */
   tags_partial_update(params: {
     /** A unique integer value identifying this tag. */
     id: number;
   }, body?: PatchedTagRequest): Promise<Tag>;
 
-  /**
-   * Mixin to add document count to queryset, permissions-aware if needed
-   *
-   * GET /api/tags/{id}/
-   */
+  /** GET /api/tags/{id}/ */
   tags_retrieve(params: {
     full_perms?: boolean;
     /** A unique integer value identifying this tag. */
     id: number;
   }): Promise<Tag>;
 
-  /**
-   * Mixin to add document count to queryset, permissions-aware if needed
-   *
-   * PUT /api/tags/{id}/
-   */
+  /** PUT /api/tags/{id}/ */
   tags_update(params: {
     /** A unique integer value identifying this tag. */
     id: number;

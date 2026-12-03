@@ -12,6 +12,7 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/caarlos0/env/v11"
 	mcpserver "github.com/mark3labs/mcp-go/server"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/config"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/paperless"
+	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/search"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/server"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/spec"
 )
@@ -106,10 +108,20 @@ func mcpCmd() *cobra.Command {
 			log.Info("spec ready", "operations", len(artifacts.Model.Operations),
 				"schemas", len(artifacts.Model.Schemas), "dts_bytes", len(artifacts.DTS))
 
+			start := time.Now()
+			idx, err := search.Build(artifacts.Model)
+			if err != nil {
+				return err
+			}
+			defer idx.Close()
+			log.Info("search index built", "documents", idx.Docs(), "took", time.Since(start).Round(time.Millisecond))
+
 			srv, err := server.New(server.Options{
 				Artifacts: artifacts,
 				Version:   version,
 				Blocked:   server.ReadOnly(cfg.ReadOnly),
+				Search:    idx.Search,
+				Suggest:   idx.Suggest,
 			})
 			if err != nil {
 				return err

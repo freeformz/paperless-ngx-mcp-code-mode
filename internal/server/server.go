@@ -9,6 +9,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
@@ -37,6 +38,9 @@ type Options struct {
 	// Blocked reports whether execute refuses op, such as a write in
 	// read-only mode. Nil blocks nothing.
 	Blocked func(op spec.Operation) bool
+	// Search returns the operationIds of up to limit operations matching
+	// query, best first. Required.
+	Search func(ctx context.Context, query string, limit int) ([]string, error)
 	// Suggest returns up to limit operations or schemas whose names are
 	// close to name, best first, for describe's error when name matches
 	// neither. Nil suggests nothing.
@@ -53,6 +57,9 @@ func New(opts Options) (*server.MCPServer, error) {
 	if opts.Artifacts == nil || opts.Artifacts.Model == nil {
 		return nil, errors.New("no operation model")
 	}
+	if opts.Search == nil {
+		return nil, errors.New("no search index")
+	}
 	ops := make(map[string]spec.Operation, len(opts.Artifacts.Model.Operations))
 	for _, op := range opts.Artifacts.Model.Operations {
 		ops[op.ID] = op
@@ -67,7 +74,7 @@ func New(opts Options) (*server.MCPServer, error) {
 		server.WithRecovery(),
 	)
 	s.AddTool(describeTool, d.handle)
-	s.AddTool(searchTool, notYet("search is not implemented yet (#9). Use describe with an operationId."))
+	s.AddTool(searchTool, d.search)
 	s.AddTool(executeTool, notYet("execute is not implemented yet (#10)."))
 	return s, nil
 }
@@ -86,17 +93,30 @@ var describeTool = mcp.NewTool("describe",
 	mcp.WithOpenWorldHintAnnotation(false),
 )
 
-// The placeholders until #9 and #10.
-var (
-	searchTool = mcp.NewTool("search",
-		mcp.WithDescription("Find API operations. Not implemented yet."),
-		mcp.WithReadOnlyHintAnnotation(true),
-		mcp.WithDestructiveHintAnnotation(false),
-		mcp.WithOpenWorldHintAnnotation(false),
-	)
-	executeTool = mcp.NewTool("execute",
-		mcp.WithDescription("Run code against the API. Not implemented yet."),
-	)
+// Limits for search.
+const (
+	defaultLimit = 10
+	maxLimit     = 50
+)
+
+// summaryMax is how much of an operation's description a search hit shows.
+const summaryMax = 100
+
+var searchTool = mcp.NewTool("search",
+	mcp.WithDescription("Find API operations by words, tolerating typos. Returns one line per operation, "+
+		"best first: operationId METHOD path — description, with [write], [blocked] or [deprecated]. Describe one next."),
+	mcp.WithString("query", mcp.Required(),
+		mcp.Description("Words for what you want to do, such as \"add tag to documents\" or \"download pdf\".")),
+	mcp.WithInteger("limit", mcp.Min(1), mcp.Max(maxLimit), mcp.Description("Most operations to return. Default 10.")),
+	mcp.WithReadOnlyHintAnnotation(true),
+	mcp.WithDestructiveHintAnnotation(false),
+	mcp.WithIdempotentHintAnnotation(true),
+	mcp.WithOpenWorldHintAnnotation(false),
+)
+
+// The placeholder until #10.
+var executeTool = mcp.NewTool("execute",
+	mcp.WithDescription("Run code against the API. Not implemented yet."),
 )
 
 func notYet(msg string) server.ToolHandlerFunc {
@@ -132,6 +152,80 @@ func (d *describer) handle(ctx context.Context, req mcp.CallToolRequest) (*mcp.C
 		return mcp.NewToolResultError(err.Error()), nil
 	}
 	return mcp.NewToolResultText(text), nil
+}
+
+// search serves search.
+func (d *describer) search(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	args := req.GetArguments()
+	q, ok := args["query"].(string)
+	if !ok || strings.TrimSpace(q) == "" {
+		return mcp.NewToolResultError("query is required: words for the operation you want"), nil
+	}
+	limit := defaultLimit
+	if v, ok := args["limit"]; ok {
+		n, ok := wholeNumber(v)
+		if !ok || n < 1 || n > maxLimit {
+			return mcp.NewToolResultErrorf("limit must be a whole number from 1 to %d", maxLimit), nil
+		}
+		limit = n
+	}
+	ids, err := d.opts.Search(ctx, q, limit)
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+	var b strings.Builder
+	for _, id := range ids {
+		op, ok := d.ops[id]
+		if !ok {
+			continue
+		}
+		b.WriteString(hitLine(d.opts, op))
+		b.WriteString("\n")
+	}
+	if b.Len() == 0 {
+		return mcp.NewToolResultText(fmt.Sprintf("No operations match %q. Try other or fewer words, or a resource name such as documents, tags or mail_rules.", q)), nil
+	}
+	return mcp.NewToolResultText(b.String()), nil
+}
+
+// hitLine is a search hit: operationId, method, path, the start of the
+// description, and marks.
+func hitLine(opts Options, op spec.Operation) string {
+	line := op.ID + " " + op.Method + " " + op.Path
+	if s := summary(op); s != "" {
+		line += " — " + s
+	}
+	if op.IsWrite {
+		line += " [write]"
+	}
+	if opts.Blocked != nil && opts.Blocked(op) {
+		line += " [blocked]"
+	}
+	if op.Deprecated {
+		line += " [deprecated]"
+	}
+	return line
+}
+
+// summary is op's summary, or its description's first line, cut on a word
+// boundary to about summaryMax characters.
+func summary(op spec.Operation) string {
+	s := op.Summary
+	if s == "" {
+		s, _, _ = strings.Cut(strings.TrimSpace(op.Description), "\n")
+	}
+	s = strings.TrimSpace(s)
+	if len(s) <= summaryMax {
+		return s
+	}
+	cut := strings.LastIndexByte(s[:summaryMax], ' ')
+	if cut <= 0 {
+		cut = summaryMax
+		for cut > 0 && !utf8.RuneStart(s[cut]) {
+			cut--
+		}
+	}
+	return strings.TrimRight(s[:cut], " ,.;:") + "…"
 }
 
 // wholeNumber returns v as an int when it is a whole JSON number.
@@ -177,7 +271,7 @@ func (d *describer) miss(ctx context.Context, name string) error {
 	if d.opts.Suggest == nil {
 		return errors.New(msg + "; use search to find operations")
 	}
-	near, err := d.opts.Suggest(ctx, name, suggestLimit)
+	near, err := d.opts.Suggest(ctx, strings.TrimPrefix(name, "#/components/schemas/"), suggestLimit)
 	if err != nil || len(near) == 0 {
 		return errors.New(msg + "; use search to find operations")
 	}

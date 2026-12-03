@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -21,6 +22,11 @@ var goldenHashes = map[int]map[string]string{
 	1: {
 		goldenOperations: "0830efa4ac1a43e4691ae4a6e93f2895eb3f89cf436fb9a67880f0c39bdef4d4",
 		goldenDTS:        "0256f4d94ec455c2af42c331448f9e099e9fbb6a91f314cdaf5893eb6dd6f78f",
+	},
+	// 2 drops Django's internal docstrings from operation descriptions.
+	2: {
+		goldenOperations: "7190292553cbad551b7dd27d5005c91fd158b70ec2061e9beecab821fbe418f3",
+		goldenDTS:        "5ddcd578c6fa6adcf81f7b039b4225360b8d4ee93b777c9dd041238959e9a85e",
 	},
 }
 
@@ -324,8 +330,8 @@ func TestCacheConcurrentStore(t *testing.T) {
 
 func TestCachePrune(t *testing.T) {
 	c, _, dir := stored(t)
-	other := filepath.Join(c.Dir(), "0123456789abcdef-v1")
-	otherVersion := filepath.Join(c.Dir(), "0123456789abcdef-v0")
+	other := filepath.Join(c.Dir(), "0123456789abcdef-v"+strconv.Itoa(ProcessorVersion))
+	otherVersion := filepath.Join(c.Dir(), "0123456789abcdef-v"+strconv.Itoa(ProcessorVersion+1))
 	fresh := filepath.Join(c.Dir(), tmpPrefix+"fresh")
 	stale := filepath.Join(c.Dir(), tmpPrefix+"stale")
 	keep := filepath.Join(c.Dir(), "not-ours")
@@ -443,7 +449,7 @@ func TestCacheKeepsOtherVersions(t *testing.T) {
 
 func TestCacheLockTimeout(t *testing.T) {
 	c, key, _ := stored(t)
-	release, err := c.lock("1")
+	release, err := c.lock(strconv.Itoa(ProcessorVersion))
 	if err != nil {
 		t.Fatal(err)
 	}

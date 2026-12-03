@@ -17,6 +17,7 @@ import (
 	"github.com/mark3labs/mcp-go/client"
 	"github.com/mark3labs/mcp-go/mcp"
 
+	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/search"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/spec"
 )
 
@@ -41,6 +42,24 @@ var fixture = sync.OnceValues(func() (*spec.Artifacts, error) {
 	return &spec.Artifacts{Model: m, DTS: dts}, nil
 })
 
+// fixtureIndex is the search index of the fixture, built once.
+var fixtureIndex = sync.OnceValues(func() (*search.Index, error) {
+	a, err := fixture()
+	if err != nil {
+		return nil, err
+	}
+	return search.Build(a.Model)
+})
+
+func index(t *testing.T) *search.Index {
+	t.Helper()
+	x, err := fixtureIndex()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return x
+}
+
 func artifacts(t *testing.T) *spec.Artifacts {
 	t.Helper()
 	a, err := fixture()
@@ -55,6 +74,9 @@ func connect(t *testing.T, opts Options) *client.Client {
 	t.Helper()
 	if opts.Artifacts == nil {
 		opts.Artifacts = artifacts(t)
+	}
+	if opts.Search == nil {
+		opts.Search = index(t).Search
 	}
 	s, err := New(opts)
 	if err != nil {
@@ -116,6 +138,9 @@ func TestNewWithoutModel(t *testing.T) {
 	if _, err := New(Options{}); err == nil {
 		t.Error("New without artifacts succeeded")
 	}
+	if _, err := New(Options{Artifacts: artifacts(t)}); err == nil {
+		t.Error("New without Search succeeded")
+	}
 }
 
 func TestTools(t *testing.T) {
@@ -136,10 +161,8 @@ func TestTools(t *testing.T) {
 	if want := []string{"describe", "execute", "search"}; !slices.Equal(names, want) {
 		t.Errorf("tools %v, want %v", names, want)
 	}
-	for _, tool := range []string{"search", "execute"} {
-		if text, isErr := call(t, c, tool, map[string]any{}); !isErr || !strings.Contains(text, "not implemented yet") {
-			t.Errorf("%s: %q, error %v", tool, text, isErr)
-		}
+	if text, isErr := call(t, c, "execute", map[string]any{}); !isErr || !strings.Contains(text, "not implemented yet") {
+		t.Errorf("execute: %q, error %v", text, isErr)
 	}
 }
 
@@ -292,6 +315,16 @@ func TestDescribeErrors(t *testing.T) {
 		t.Errorf("unknown name without Suggest: %q", text)
 	}
 
+	c = connect(t, Options{Suggest: index(t).Suggest})
+	text, isErr = call(t, c, "describe", map[string]any{"operation": "documents_lst"})
+	if !isErr || !strings.Contains(text, "did you mean documents_list") {
+		t.Errorf("unknown name with the index's Suggest: %q", text)
+	}
+	text, isErr = call(t, c, "describe", map[string]any{"operation": "#/components/schemas/Documnet"})
+	if !isErr || !strings.Contains(text, "did you mean Document") {
+		t.Errorf("unknown schema reference with the index's Suggest: %q", text)
+	}
+
 	var asked string
 	c = connect(t, Options{Suggest: func(_ context.Context, name string, limit int) ([]string, error) {
 		asked = fmt.Sprintf("%s/%d", name, limit)
@@ -307,6 +340,73 @@ func TestDescribeErrors(t *testing.T) {
 	}})
 	if text, isErr := call(t, c, "describe", map[string]any{"operation": "nope"}); !isErr || strings.Contains(text, "did you mean") {
 		t.Errorf("unknown name with a failing Suggest: %q", text)
+	}
+}
+
+func TestSearch(t *testing.T) {
+	c := connect(t, Options{Blocked: ReadOnly(true)})
+	text, isErr := call(t, c, "search", map[string]any{"query": "add tag"})
+	if isErr {
+		t.Fatal(text)
+	}
+	lines := strings.Split(strings.TrimSpace(text), "\n")
+	if len(lines) != defaultLimit {
+		t.Errorf("%d lines, want %d:\n%s", len(lines), defaultLimit, text)
+	}
+	if !slices.ContainsFunc(lines, func(l string) bool {
+		return strings.HasPrefix(l, "bulk_edit POST /api/documents/bulk_edit/ — Perform a bulk edit") &&
+			strings.HasSuffix(l, " [write] [blocked]")
+	}) {
+		t.Errorf("no bulk_edit line, with its marks:\n%s", text)
+	}
+	text, _ = call(t, c, "search", map[string]any{"query": "documents_list", "limit": 1})
+	if want := "documents_list GET /api/documents/ — Document views including search\n"; text != want {
+		t.Errorf("documents_list: %q, want %q", text, want)
+	}
+	text, _ = call(t, c, "search", map[string]any{"query": "email document", "limit": 1})
+	if !strings.HasSuffix(strings.TrimSpace(text), "[write] [blocked] [deprecated]") {
+		t.Errorf("email document: %q", text)
+	}
+	text, isErr = call(t, c, "search", map[string]any{"query": "xyzzy"})
+	if isErr || !strings.HasPrefix(text, "No operations match") {
+		t.Errorf("no hits: %q, error %v", text, isErr)
+	}
+	for _, args := range []map[string]any{
+		{},
+		{"query": ""},
+		{"query": "!!!"},
+		{"query": "tag", "limit": 0},
+		{"query": "tag", "limit": 51},
+		{"query": "tag", "limit": 1.5},
+		{"query": "tag", "filter": "x"},
+	} {
+		if text, isErr := call(t, c, "search", args); !isErr {
+			t.Errorf("search(%v) succeeded: %.80q", args, text)
+		}
+	}
+	failing := connect(t, Options{Search: func(context.Context, string, int) ([]string, error) {
+		return []string{"no_such_operation"}, nil
+	}})
+	if text, isErr := call(t, failing, "search", map[string]any{"query": "x"}); isErr || !strings.HasPrefix(text, "No operations match") {
+		t.Errorf("unknown ids: %q", text)
+	}
+}
+
+func TestSummary(t *testing.T) {
+	long := strings.Repeat("word ", 30)
+	for _, tc := range []struct {
+		op   spec.Operation
+		want string
+	}{
+		{spec.Operation{}, ""},
+		{spec.Operation{Summary: "S", Description: "D"}, "S"},
+		{spec.Operation{Description: "first\nsecond"}, "first"},
+		{spec.Operation{Description: long}, strings.TrimSpace(strings.Repeat("word ", 20)) + "…"},
+		{spec.Operation{Description: strings.Repeat("é", 80)}, strings.Repeat("é", 50) + "…"},
+	} {
+		if got := summary(tc.op); got != tc.want {
+			t.Errorf("summary(%q) = %q, want %q", tc.op.Description, got, tc.want)
+		}
 	}
 }
 
@@ -353,7 +453,14 @@ func TestBudget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("instructions: %d bytes; describe definition: %d bytes", len(Instructions), len(def))
+	sdef, err := json.Marshal(searchTool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("instructions: %d bytes; describe definition: %d bytes; search definition: %d bytes", len(Instructions), len(def), len(sdef))
+	if len(sdef) > 1200 {
+		t.Errorf("the search definition is %d bytes, over the 1200 budget", len(sdef))
+	}
 	if len(Instructions) > 1200 {
 		t.Errorf("instructions are %d bytes, over the 1200 budget (about 300 tokens)", len(Instructions))
 	}

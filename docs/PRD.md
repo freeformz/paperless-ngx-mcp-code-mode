@@ -60,12 +60,11 @@ The users are LLM agents: Claude, OpenAI and Google models, running in MCP clien
 
 1. At startup, the server GETs `{PAPERLESS_URL}/api/schema/?format=json`. The request sends `Authorization: Token …` and the same pinned `Accept: application/json; version=N` header the API calls will use, so the schema matches the API version the binding talks to.
 2. If the fetch fails (network error, non-2xx, invalid OpenAPI), log a clear error and **exit non-zero**. The fetch doubles as a startup check: paperless answers a bad token with 401 even though the schema endpoint allows anonymous access, and an API version it doesn't support with 406, and the error says so. A redirect is also an error, naming where `PAPERLESS_URL` redirects, since the token never follows one. The response must be JSON (`application/json` or a `+json` type) with `openapi` 3.x, a `paths` object and an `info.version` ending in `(10)`; anything else is an error. The full parse comes with the operation model (5.1.6).
-3. Compute `key = sha256(schema bytes) + ":" + processorVersion`. `processorVersion` (`spec.ProcessorVersion`) is an integer constant in the code. Bump it whenever the normalized model, index mapping or generated types change; `TestProcessorVersion` pins the golden files' hashes to it, so a changed golden without a bump fails.
+3. Compute `key = sha256(schema bytes) + ":" + processorVersion`. `processorVersion` (`spec.ProcessorVersion`) is an integer constant in the code. Bump it whenever the normalized model or generated types change (the search index isn't cached, so its mapping doesn't count); `TestProcessorVersion` pins the golden files' hashes to it, so a changed golden without a bump fails.
 4. Cache directory: `<base>/<sha256(PAPERLESS_URL)[:12]>/`, where `<base>` is `PAPERLESS_MCP_CACHE_DIR` or, by default, `os.UserCacheDir()/paperless-ngx-mcp-code-mode`. One base can serve several instances. Each key gets its own entry folder, `<schema sha256[:16]>-v<processorVersion>/`, holding:
    - `manifest.json`: the key, schema hash and `info.version`, creation time, processor version, and the sha256 of every other file. It is written last.
    - `operations.json`: the normalized operation model (see 5.1.6).
    - `api.d.ts`: the generated TypeScript declarations, for the sandbox. `describe` renders from the model with `spec.Renderer`, at the depth it is asked for.
-   - `index.bleve/`: the persisted bleve index.
 5. If the entry's `manifest.json` matches the key and every file matches its hash, load the cached artifacts and do no processing. Otherwise, process the spec, write it to a temporary folder (`.tmp-*`), and rename that folder into place atomically, then remove the instance's older entries of the same processor version (and `.tmp-*` folders over an hour old). Each processor version keeps its latest entry, so different builds of the server against the same instance don't evict each other. Publishing and pruning hold a per-version lock file (`.lock-v<N>`, `flock` on Unix and `LockFileEx` on Windows), waiting up to 10s for another server. A corrupt or unreadable entry is treated as a miss and replaced: it is moved aside in one rename, so readers see a whole entry or none; a failed write is logged as a warning. Neither is fatal. Normalization warnings are logged when the model is rebuilt, not on a cache hit. Files are written with mode 0600 and folders 0700.
 6. **Normalized operation model** (one record per operation), built by `spec.Build` with [kin-openapi](https://github.com/getkin/kin-openapi), which also validates the document. Golden file: `testdata/golden/operations.json`.
    - `operationId`, method, path, tags, summary and description.
@@ -99,7 +98,14 @@ The schema doesn't depend on the requesting user: an admin, a user with no permi
 
 Input: `{ query?: string, code?: string, limit?: number }`. Exactly one of `query` or `code` is required.
 
-- **Query mode:** a bleve query over the fields operationId, path segments, tags, summary, description, parameter names, and body/response field names. Names are boosted over prose. Multi-word input combines a match query with a fuzzy query (edit distance 1–2, chosen by term length) and a prefix query. Output is the top `limit` operations (default 10, max 50), each as `{operationId, method, path, summary, score, write: bool}`.
+- **Query mode** (#9, `internal/search`): a bleve index, built in memory at startup from the model rather than cached. With 3.5.1 it holds 372 documents and builds in about 20ms. A failure to build it fails startup.
+  - **Operations** are indexed by: operationId, path segments, tags, parameter names, method verbs (GET as "get list retrieve", DELETE as "delete remove destroy", and so on), description, and, for the body and each 2xx response, the top-level field names (a paginated list unwrapped to its item type), the names of the components they are, and the string enum values of those fields and of the parameters, following one reference (so `bulk_edit` is found by `MethodEnum`'s `add_tag`). **Schemas** are indexed by name only, for `describe`'s suggestions.
+  - Identifiers are split into words at `_`, `/`, punctuation, case changes and acronym ends (`AISuggestions` is "ai suggestions"). Each name field is indexed twice: stemmed with bleve's `en` analyzer for match queries, and lowercased only, with stop words kept, for fuzzy and prefix queries. Names weigh 3, parameters and verbs 2, the description 1.
+  - Each query word is a disjunction of a match query, a fuzzy query (1 edit for 4 or 5 letters, 2 for 6 or more, first letter fixed, so a typo in the first letter or a transposition may miss) and a prefix query (3 letters or more). Operations matching every word come first, then those matching some. An exact operationId ranks first. Ties are broken by id.
+  - Input: `{query, limit?}`. `limit` is 1 to 50, default 10. A query with no words, over 10 words or over 200 characters is an error; no hits is a normal result that suggests other words.
+  - Output is plain text, one operation per line, best first: `operationId METHOD path — description`, the description's first line cut to about 100 characters (no operation in 3.5.1 has a summary), then `[write]`, `[blocked]` (read-only mode) and `[deprecated]` where they apply. There is no score.
+  - `testdata/golden/search.txt` holds the top 5 of a set of typical queries, and the test asserts each finds its expected operation in the top 3 ("add tag" → `bulk_edit` in the top 5).
+  - Until code mode (#15), the input has no `code`.
 - **Code mode:** JS runs in a sandbox using the *search* binding profile:
   - It gets a frozen, read-only `spec` global with the normalized model: `spec.operations` keyed by operationId, and `spec.schemas`.
   - It gets `fuzzy(q, limit?)`, backed by the bleve index.
@@ -124,7 +130,7 @@ Output is plain text:
   - deprecated.
 - `Types by name:`, the types left as names, each of which `describe` can show.
 
-Every failure is a tool result with `isError`, which the model sees, rather than a protocol error. A name that is neither an operation nor a schema is an error. Fuzzy "did you mean" suggestions come with the search index (#9) through `server.Options.Suggest`; until then the error points to `search`. Whether an operation is blocked comes from `server.Options.Blocked`, which the read-only allow-list (#12) and `execute` (#10) share.
+Every failure is a tool result with `isError`, which the model sees, rather than a protocol error. A name that is neither an operation nor a schema is an error. The error suggests up to 5 close names from the search index (`server.Options.Suggest`): a fuzzy match of the whole name (2 edits) and of its words, over operationIds and schema names, so `documents_lst` suggests `documents_list` and `Documnet` suggests `Document`. Whether an operation is blocked comes from `server.Options.Blocked`, which the read-only allow-list (#12) and `execute` (#10) share.
 
 There is no size cap: the output is the API's real surface. With 3.5.1, the largest outputs are `documents_list` at depth 0 (about 5.2KB, 114 query parameters, which depth doesn't change) and `SearchResult` at depths 1 to 3 (about 9.4KB, 15KB and 16.3KB). `TestDescribeEverything` logs them. `testdata/golden/describe.txt` shows a few operations and schemas at the default depth.
 
@@ -290,15 +296,16 @@ The live schema is the source of truth. Wherever the schema disagrees with how p
 Known so far, from the 3.5 schema:
 - `documents_download_retrieve`, `documents_preview_retrieve` and `documents_thumb_retrieve` declare an `application/json` 2xx response, although they return file bytes. Their schema is `{type: string, format: binary}`, so `isBinaryResponse` is still right without a workaround.
 - The `documents_notes_*` operations declare `id` as both a path parameter and a query parameter.
+- Several views' docstrings describe their implementation, not the operation, and drf-spectacular publishes them as the description of every operation of the view: "Mixin to add document count to queryset…" (28 operations), "Pass a user object to serializer" (22), "Prefetch Django-Guardian permissions…" (13) and "Build a children map once…" (`tags_list`). `internalDocstrings` in `internal/spec/fixes.go` drops them at `Build`, so they neither show in `describe` nor skew search; `TestDocFixesStillNeeded` fails once the fixture lacks one. Upstream: [paperless-ngx#14973](https://github.com/paperless-ngx/paperless-ngx/issues/14973).
 - `MailRuleRequest.action_parameter` and `PatchedMailRuleRequest.action_parameter` have `minLength: 1` and `default: ""`, which makes the document invalid. The serializer lacks `allow_blank=True`, so the API rejects `""` although it returns `""` for a rule created without the field (reproduced on `dev`). `internal/spec/fixes.go` drops the `minLength`. Upstream: [paperless-ngx#14961](https://github.com/paperless-ngx/paperless-ngx/issues/14961).
 
 ## 6. Non-functional requirements
 
-- **Context cost:** the three tool definitions together with the instructions should total under about 2k tokens. Measure this against the existing server and record both numbers. With #8, `describe`'s definition is 793 bytes and the instructions 967 bytes, about 450 tokens together, placeholders for `search` and `execute` excluded; `TestBudget` logs both.
+- **Context cost:** the three tool definitions together with the instructions should total under about 2k tokens. Measure this against the existing server and record both numbers. With #9, `describe`'s definition is 793 bytes, `search`'s 632 bytes and the instructions 967 bytes, about 600 tokens together, the `execute` placeholder excluded; `TestBudget` logs them.
 - **Startup:** a warm cache starts in under about 1s, excluding the schema fetch. A cold cache starts in under about 5s.
 - **Build:** pure Go with `CGO_ENABLED=0`. Cross-compiles for darwin, linux and windows on amd64 and arm64, like the existing goreleaser setup.
 - **Security:** follows the isolation rules in 5.4. Redirects are never followed: a 3xx is an error that names where `PAPERLESS_URL` redirects. The client refuses any request outside `PAPERLESS_URL`'s origin, and ignores `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`, so the token goes nowhere else. A caller's own `Accept` header gets the pinned `version` added to each media range that lacks one. The token is redacted from logs and errors.
-- **Tests:** `go test -race`. Unit and golden tests use `testdata/schema.json`, generated from the pinned paperless-ngx release image. Golden tests cover the normalized model, the generated `.d.ts`, and the search ranking for a set of canonical queries. Anything that depends on how paperless actually behaves (requests, validation against real responses, binary I/O, auth) runs against that image, started with testcontainers-go by `internal/paperlesstest`, rather than a hand-written mock. These tests need a Docker-compatible runtime and skip without one or under `-short`; CI always runs them.
+- **Tests:** `go test -race`. Unit and golden tests use `testdata/schema.json`, generated from the pinned paperless-ngx release image. Golden tests cover the normalized model, the generated `.d.ts`, `describe`'s output, and the search ranking for a set of canonical queries. Anything that depends on how paperless actually behaves (requests, validation against real responses, binary I/O, auth) runs against that image, started with testcontainers-go by `internal/paperlesstest`, rather than a hand-written mock. These tests need a Docker-compatible runtime and skip without one or under `-short`; CI always runs them.
 
 ## 7. Phased plan
 
@@ -318,7 +325,7 @@ Known so far, from the 3.5 schema:
 Exit: `describe` works for every operation in the fixture, and a second startup is served from the cache.
 
 **Phase 2: `search` (query mode)**
-- The bleve mapping and index, persisted in the cache.
+- The bleve mapping and index, built in memory at startup.
 - Query composition: match, fuzzy and prefix, with boosts.
 - Golden ranking tests, for example "add tag" ranks the bulk edit operation in the top 3, "trash" ranks trash, and a typo such as "corespondent" still matches.
 

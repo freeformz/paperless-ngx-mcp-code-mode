@@ -179,6 +179,14 @@ func TestServeStdio(t *testing.T) {
 	if call.IsError || len(call.Content) != 1 || !strings.Contains(call.Content[0].Text, "documents_list(params?: {") {
 		t.Errorf("describe: %s", res)
 	}
+	res = first.request("tools/call", map[string]any{"name": "search", "arguments": map[string]any{"query": "add tag"}})
+	call.IsError, call.Content = false, nil
+	if err := json.Unmarshal(res, &call); err != nil {
+		t.Fatal(err)
+	}
+	if call.IsError || len(call.Content) != 1 || !strings.Contains(call.Content[0].Text, "bulk_edit POST") {
+		t.Errorf("search: %s", res)
+	}
 	if err := first.stdin.Close(); err != nil {
 		t.Fatal(err)
 	}

@@ -1,0 +1,99 @@
+add tag
+  1. tags_create
+  2. bulk_edit
+  3. documents_list
+  4. workflow_triggers_create
+  5. bulk_edit_objects
+corespondent
+  1. correspondents_list
+  2. correspondents_create
+  3. correspondents_retrieve
+  4. correspondents_update
+  5. correspondents_partial_update
+download pdf
+  1. bulk_download
+  2. documents_edit_pdf
+  3. documents_download_retrieve
+  4. config_list
+  5. config_partial_update
+upload document
+  1. documents_post_document_create
+  2. tasks_retrieve
+  3. tasks_active_list
+  4. tasks_list
+  5. tasks_summary_list
+custom field
+  1. custom_fields_list
+  2. custom_fields_create
+  3. custom_fields_retrieve
+  4. custom_fields_update
+  5. custom_fields_partial_update
+mail rule
+  1. mail_rules_list
+  2. mail_rules_create
+  3. mail_rules_retrieve
+  4. mail_rules_update
+  5. mail_rules_partial_update
+workflow trigger
+  1. workflow_triggers_list
+  2. workflow_triggers_create
+  3. workflow_triggers_retrieve
+  4. workflow_triggers_update
+  5. workflow_triggers_partial_update
+task status
+  1. status_retrieve
+  2. tasks_status_counts_retrieve
+  3. tasks_list
+  4. tasks_active_list
+  5. tasks_summary_list
+delete tag
+  1. tags_destroy
+  2. bulk_edit_objects
+  3. documents_list
+  4. bulk_edit
+  5. documents_retrieve
+share link
+  1. share_links_list
+  2. share_links_create
+  3. share_links_retrieve
+  4. share_link_bundles_rebuild
+  5. share_link_bundles_list
+saved view
+  1. saved_views_list
+  2. saved_views_create
+  3. saved_views_retrieve
+  4. saved_views_update
+  5. saved_views_partial_update
+trash
+  1. trash_create
+  2. trash_list
+  3. run_task
+  4. tasks_retrieve
+  5. tasks_active_list
+notes
+  1. documents_notes_destroy
+  2. documents_notes_list
+  3. documents_notes_create
+  4. documents_list
+  5. documents_retrieve
+next asn
+  1. documents_next_asn_retrieve
+  2. config_list
+  3. config_retrieve
+  4. config_update
+  5. config_partial_update
+storage path
+  1. storage_paths_list
+  2. storage_paths_test
+  3. storage_paths_create
+  4. storage_paths_retrieve
+  5. storage_paths_update
+statistics
+  1. statistics_retrieve
+  2. tasks_summary_list
+email document
+  1. documents_email_document
+  2. email_documents
+  3. tasks_retrieve
+  4. tasks_active_list
+  5. tasks_list
