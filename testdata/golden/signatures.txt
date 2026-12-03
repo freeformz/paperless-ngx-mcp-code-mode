@@ -671,22 +671,14 @@ documents_list(params?: {
 }>;
 
 // documents_partial_update, depth 0
-/**
- * Prefetch Django-Guardian permissions for a list before serialization, to avoid N+1 queries.
- *
- * PATCH /api/documents/{id}/
- */
+/** PATCH /api/documents/{id}/ */
 documents_partial_update(params: {
   /** A unique integer value identifying this document. */
   id: number;
 }, body?: PatchedDocumentRequest): Promise<Document>;
 
 // documents_partial_update, depth 1
-/**
- * Prefetch Django-Guardian permissions for a list before serialization, to avoid N+1 queries.
- *
- * PATCH /api/documents/{id}/
- */
+/** PATCH /api/documents/{id}/ */
 documents_partial_update(params: {
   /** A unique integer value identifying this document. */
   id: number;
@@ -773,11 +765,7 @@ documents_partial_update(params: {
 }>;
 
 // documents_partial_update, depth 2
-/**
- * Prefetch Django-Guardian permissions for a list before serialization, to avoid N+1 queries.
- *
- * PATCH /api/documents/{id}/
- */
+/** PATCH /api/documents/{id}/ */
 documents_partial_update(params: {
   /** A unique integer value identifying this document. */
   id: number;
@@ -967,19 +955,11 @@ documents_post_document_create(params: {}, body: {
 }): Promise<string>;
 
 // mail_rules_create, depth 0
-/**
- * Pass a user object to serializer
- *
- * POST /api/mail_rules/
- */
+/** POST /api/mail_rules/ */
 mail_rules_create(params: {}, body: MailRuleRequest): Promise<MailRule>;
 
 // mail_rules_create, depth 1
-/**
- * Pass a user object to serializer
- *
- * POST /api/mail_rules/
- */
+/** POST /api/mail_rules/ */
 mail_rules_create(params: {}, body: {
   account: number;
   /** @minimum 0 */
@@ -1114,11 +1094,7 @@ mail_rules_create(params: {}, body: {
 }>;
 
 // mail_rules_create, depth 2
-/**
- * Pass a user object to serializer
- *
- * POST /api/mail_rules/
- */
+/** POST /api/mail_rules/ */
 mail_rules_create(params: {}, body: {
   account: number;
   /** @minimum 0 */

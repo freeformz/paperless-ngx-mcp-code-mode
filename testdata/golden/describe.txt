@@ -229,11 +229,7 @@ Notes:
 Types by name: Document. Describe one by its name to see it.
 
 ==== describe({operation: "documents_partial_update"})
-/**
- * Prefetch Django-Guardian permissions for a list before serialization, to avoid N+1 queries.
- *
- * PATCH /api/documents/{id}/
- */
+/** PATCH /api/documents/{id}/ */
 documents_partial_update(params: {
   /** A unique integer value identifying this document. */
   id: number;
@@ -356,11 +352,7 @@ Notes:
 - Upload: a binary field takes a local file path, which must be inside PAPERLESS_MCP_UPLOAD_DIRS; the file is sent as multipart/form-data.
 
 ==== describe({operation: "mail_rules_create"})
-/**
- * Pass a user object to serializer
- *
- * POST /api/mail_rules/
- */
+/** POST /api/mail_rules/ */
 mail_rules_create(params: {}, body: {
   account: number;
   /** @minimum 0 */

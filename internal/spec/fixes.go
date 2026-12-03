@@ -1,6 +1,9 @@
 package spec
 
 import (
+	"slices"
+	"strings"
+
 	"github.com/getkin/kin-openapi/openapi3"
 )
 
@@ -33,6 +36,28 @@ var schemaFixes = []schemaFix{
 		},
 		fix: func(p *openapi3.Schema) { p.MinLength = 0 },
 	},
+}
+
+// internalDocstrings are operation descriptions that are Django code
+// comments rather than documentation: drf-spectacular takes a view's
+// docstring as its operations' description, and these views' docstrings
+// describe their implementation. Build drops them, so they neither show in
+// describe nor skew search. TestDocFixesStillNeeded fails once the fixture
+// no longer has one, which is the time to remove it.
+// Upstream: https://github.com/paperless-ngx/paperless-ngx/issues/14973
+var internalDocstrings = []string{
+	"Mixin to add document count to queryset, permissions-aware if needed",
+	"Pass a user object to serializer",
+	"Prefetch Django-Guardian permissions for a list before serialization, to avoid N+1 queries.",
+	"Build a children map once to avoid per-parent queries in the serializer.",
+}
+
+// description is an operation's description, without an internal docstring.
+func description(s string) string {
+	if slices.Contains(internalDocstrings, strings.TrimSpace(s)) {
+		return ""
+	}
+	return s
 }
 
 // applyFixes applies each schemaFix whose mistake is in doc.

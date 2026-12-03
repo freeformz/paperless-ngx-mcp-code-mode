@@ -18,7 +18,7 @@ These are from the PRD. Don't drift from them without updating it.
   - Each field's type validates the value in its own `UnmarshalText`. Don't add a `Validate()` function.
   - Config field types must not be structs with exported fields, and must not be slices of structs: env recurses into those as nested config.
   - Test the types themselves. Don't test env, for example by setting variables and calling `env.ParseAs`.
-- **API spec:** fetched live from `{PAPERLESS_URL}/api/schema/` at startup. If the fetch fails, the server exits non-zero. The processed artifacts (operation model, `.d.ts`, bleve index) are cached on disk, keyed by `sha256(schema) + processorVersion`. Bump `spec.ProcessorVersion` whenever their format changes; `TestProcessorVersion` fails when a golden file changes without a bump.
+- **API spec:** fetched live from `{PAPERLESS_URL}/api/schema/` at startup. If the fetch fails, the server exits non-zero. The processed artifacts (operation model and `.d.ts`) are cached on disk; the bleve index is built in memory at startup, keyed by `sha256(schema) + processorVersion`. Bump `spec.ProcessorVersion` whenever their format changes; `TestProcessorVersion` fails when a golden file changes without a bump.
 - **Sandbox:** JS/TS runs on `fastschema/qjs` (QuickJS on wazero), and TypeScript types are stripped with esbuild. Each call gets a fresh runtime. There is no network, filesystem or env access, and the API token never enters the sandbox.
 - **Typed binding:** `api.<operationId>(params?, body?)`. `params` is a flat object of path and query parameters, named exactly as in the spec; `body` is the request body. The host validates every call against the spec before sending it, and unknown parameters are errors.
 - **Read-only mode:** `PAPERLESS_MCP_READ_ONLY` blocks write operations, except those on an explicit allow-list of read-only POSTs.
@@ -37,6 +37,7 @@ make lint           # vet + staticcheck + test
 make schema-fixture # regenerate testdata/schema.json from the pinned image (see testdata/README.md)
 go test ./internal/spec -run 'TestModelGolden|TestDTSGolden' -update   # regenerate the goldens in testdata/golden; review the diff
 go test ./internal/server -run TestDescribeGolden -update               # regenerate testdata/golden/describe.txt
+go test ./internal/search -run TestSearchGolden -update                 # regenerate testdata/golden/search.txt
 go test ./internal/spec -run TestName   # run a single test
 ```
 
@@ -46,15 +47,15 @@ go test ./internal/spec -run TestName   # run a single test
 - `internal/` holds the packages below. Each one is created by the issue that needs it, so there are no empty placeholders:
   - `config`: the env config, built on caarlos0/env, with self-validating field types
   - `paperless`: the HTTP client: token and pinned API version on every request, requests only to `PAPERLESS_URL`'s origin, no redirects followed, no proxy, no token in errors (#4)
-  - `spec`: schema fetch, the normalized model (`Build`, on kin-openapi, with `fixes.go` for known schema mistakes), `.d.ts` generation and the disk cache (#4–#7)
-  - `server`: the MCP server, its instructions and its tools: `describe` (#8); `search` and `execute` are placeholders until #9 and #10. Tool failures are tool results (`isError`), never protocol errors
-  - `search`: the bleve index (#9)
+  - `spec`: schema fetch, the normalized model (`Build`, on kin-openapi, with `fixes.go` for known schema mistakes), `.d.ts` generation the disk cache (#4–#7), and `internalDocstrings`, the Django docstrings dropped from descriptions (#9)
+  - `server`: the MCP server, its instructions and its tools: `describe` (#8) and `search` (#9); `execute` is a placeholder until #10. Tool failures are tool results (`isError`), never protocol errors
+  - `search`: the in-memory bleve index over operations and schema names, behind the `search` tool and `describe`'s suggestions (#9)
   - `sandbox`: the qjs runtime and the `api` binding (#10, #11)
   - `paperlesstest`: runs the pinned paperless-ngx image for tests (#3)
 
 ## Conventions
 
-- Unit and golden tests use `testdata/schema.json`, which is generated from the pinned paperless-ngx image (`paperlesstest.Image`). Golden files cover the normalized model, the generated `.d.ts`, `describe`'s output and the search ranking.
+- Unit and golden tests use `testdata/schema.json`, which is generated from the pinned paperless-ngx image (`paperlesstest.Image`). Golden files cover the normalized model, the generated `.d.ts`, `describe`'s output and the search ranking (`search.txt`; not hashed, since the index isn't cached).
 - Don't mock paperless behaviour. Where a test depends on how paperless responds, start the real image with `paperlesstest.Start(t)` (testcontainers-go). Those tests need a Docker-compatible API (Docker, Colima, Podman, or Apple's container through socktainer with `DOCKER_HOST=unix://$HOME/.socktainer/container.sock`), and skip without one or under `-short`; CI runs them. See `testdata/README.md`.
 - No code except `main` panics. Return errors instead, including for "can't happen" cases. In tests, call `t.Fatal` before using a value a failed check left nil.
 - Keep the MCP tool descriptions and server instructions small; the token budgets are in the PRD (section 6). Context cost is the main reason this project exists.

@@ -20,7 +20,7 @@ import (
 // model, the TypeScript declarations and their encodings. Bump it whenever
 // any of them changes, so that caches written by an older build are rebuilt.
 // TestProcessorVersion fails when the golden files change without a bump.
-const ProcessorVersion = 1
+const ProcessorVersion = 2
 
 // cacheApp is the folder under the user cache directory that holds every
 // instance's cache.

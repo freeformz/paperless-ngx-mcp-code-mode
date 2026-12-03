@@ -181,6 +181,39 @@ func TestSchemaFixesStillNeeded(t *testing.T) {
 	}
 }
 
+// TestDocFixesStillNeeded fails when no operation in the fixture has one of
+// the internal docstrings Build drops, so it can be removed.
+func TestDocFixesStillNeeded(t *testing.T) {
+	var doc struct {
+		Paths map[string]map[string]json.RawMessage `json:"paths"`
+	}
+	if err := json.Unmarshal(fixture(t), &doc); err != nil {
+		t.Fatal(err)
+	}
+	found := map[string]bool{}
+	for _, item := range doc.Paths {
+		for _, raw := range item {
+			var op struct {
+				Description string `json:"description"`
+			}
+			if json.Unmarshal(raw, &op) == nil {
+				found[strings.TrimSpace(op.Description)] = true
+			}
+		}
+	}
+	for _, d := range internalDocstrings {
+		if !found[d] {
+			t.Errorf("no operation in the fixture has the docstring %q any more; remove it from internalDocstrings", d)
+		}
+	}
+	if got := description("  " + internalDocstrings[0] + "\n"); got != "" {
+		t.Errorf("description kept an internal docstring: %q", got)
+	}
+	if got := description("Real text"); got != "Real text" {
+		t.Errorf("description(Real text) = %q", got)
+	}
+}
+
 // doc returns a minimal OpenAPI document with the given paths and schemas.
 func doc(paths, schemas string) []byte {
 	return []byte(`{"openapi":"3.0.3","info":{"title":"t","version":"1 (10)"},"paths":` + paths +

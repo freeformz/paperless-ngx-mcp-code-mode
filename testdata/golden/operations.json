@@ -296,7 +296,6 @@
       "tags": [
         "correspondents"
       ],
-      "description": "Mixin to add document count to queryset, permissions-aware if needed",
       "body": {
         "required": true,
         "contentTypes": [
@@ -328,7 +327,6 @@
       "tags": [
         "correspondents"
       ],
-      "description": "Mixin to add document count to queryset, permissions-aware if needed",
       "params": [
         {
           "name": "id",
@@ -356,7 +354,6 @@
       "tags": [
         "correspondents"
       ],
-      "description": "Mixin to add document count to queryset, permissions-aware if needed",
       "params": [
         {
           "name": "full_perms",
@@ -458,7 +455,6 @@
       "tags": [
         "correspondents"
       ],
-      "description": "Mixin to add document count to queryset, permissions-aware if needed",
       "params": [
         {
           "name": "id",
@@ -500,7 +496,6 @@
       "tags": [
         "correspondents"
       ],
-      "description": "Mixin to add document count to queryset, permissions-aware if needed",
       "params": [
         {
           "name": "full_perms",
@@ -539,7 +534,6 @@
       "tags": [
         "correspondents"
       ],
-      "description": "Mixin to add document count to queryset, permissions-aware if needed",
       "params": [
         {
           "name": "id",
@@ -582,7 +576,6 @@
       "tags": [
         "custom_fields"
       ],
-      "description": "Mixin to add document count to queryset, permissions-aware if needed",
       "body": {
         "required": true,
         "contentTypes": [
@@ -614,7 +607,6 @@
       "tags": [
         "custom_fields"
       ],
-      "description": "Mixin to add document count to queryset, permissions-aware if needed",
       "params": [
         {
           "name": "id",
@@ -642,7 +634,6 @@
       "tags": [
         "custom_fields"
       ],
-      "description": "Mixin to add document count to queryset, permissions-aware if needed",
       "params": [
         {
           "name": "id",
@@ -737,7 +728,6 @@
       "tags": [
         "custom_fields"
       ],
-      "description": "Mixin to add document count to queryset, permissions-aware if needed",
       "params": [
         {
           "name": "id",
@@ -779,7 +769,6 @@
       "tags": [
         "custom_fields"
       ],
-      "description": "Mixin to add document count to queryset, permissions-aware if needed",
       "params": [
         {
           "name": "id",
@@ -811,7 +800,6 @@
       "tags": [
         "custom_fields"
       ],
-      "description": "Mixin to add document count to queryset, permissions-aware if needed",
       "params": [
         {
           "name": "id",
@@ -913,7 +901,6 @@
       "tags": [
         "document_types"
       ],
-      "description": "Mixin to add document count to queryset, permissions-aware if needed",
       "body": {
         "required": true,
         "contentTypes": [
@@ -945,7 +932,6 @@
       "tags": [
         "document_types"
       ],
-      "description": "Mixin to add document count to queryset, permissions-aware if needed",
       "params": [
         {
           "name": "id",
@@ -973,7 +959,6 @@
       "tags": [
         "document_types"
       ],
-      "description": "Mixin to add document count to queryset, permissions-aware if needed",
       "params": [
         {
           "name": "full_perms",
@@ -1075,7 +1060,6 @@
       "tags": [
         "document_types"
       ],
-      "description": "Mixin to add document count to queryset, permissions-aware if needed",
       "params": [
         {
           "name": "id",
@@ -1117,7 +1101,6 @@
       "tags": [
         "document_types"
       ],
-      "description": "Mixin to add document count to queryset, permissions-aware if needed",
       "params": [
         {
           "name": "full_perms",
@@ -1156,7 +1139,6 @@
       "tags": [
         "document_types"
       ],
-      "description": "Mixin to add document count to queryset, permissions-aware if needed",
       "params": [
         {
           "name": "id",
@@ -1300,7 +1282,6 @@
       "tags": [
         "documents"
       ],
-      "description": "Prefetch Django-Guardian permissions for a list before serialization, to avoid N+1 queries.",
       "params": [
         {
           "name": "id",
@@ -1336,7 +1317,6 @@
       "tags": [
         "documents"
       ],
-      "description": "Prefetch Django-Guardian permissions for a list before serialization, to avoid N+1 queries.",
       "params": [
         {
           "name": "id",
@@ -2764,7 +2744,6 @@
       "tags": [
         "documents"
       ],
-      "description": "Prefetch Django-Guardian permissions for a list before serialization, to avoid N+1 queries.",
       "params": [
         {
           "name": "id",
@@ -2980,7 +2959,6 @@
       "tags": [
         "documents"
       ],
-      "description": "Prefetch Django-Guardian permissions for a list before serialization, to avoid N+1 queries.",
       "params": [
         {
           "name": "id",
@@ -3146,7 +3124,6 @@
       "tags": [
         "documents"
       ],
-      "description": "Prefetch Django-Guardian permissions for a list before serialization, to avoid N+1 queries.",
       "params": [
         {
           "name": "id",
@@ -3189,7 +3166,6 @@
       "tags": [
         "documents"
       ],
-      "description": "Prefetch Django-Guardian permissions for a list before serialization, to avoid N+1 queries.",
       "params": [
         {
           "name": "id",
@@ -3230,7 +3206,6 @@
       "tags": [
         "documents"
       ],
-      "description": "Prefetch Django-Guardian permissions for a list before serialization, to avoid N+1 queries.",
       "params": [
         {
           "name": "id",
@@ -3676,7 +3651,6 @@
       "tags": [
         "mail_accounts"
       ],
-      "description": "Pass a user object to serializer",
       "body": {
         "required": true,
         "contentTypes": [
@@ -3708,7 +3682,6 @@
       "tags": [
         "mail_accounts"
       ],
-      "description": "Pass a user object to serializer",
       "params": [
         {
           "name": "id",
@@ -3736,7 +3709,6 @@
       "tags": [
         "mail_accounts"
       ],
-      "description": "Pass a user object to serializer",
       "params": [
         {
           "name": "page",
@@ -3775,7 +3747,6 @@
       "tags": [
         "mail_accounts"
       ],
-      "description": "Pass a user object to serializer",
       "params": [
         {
           "name": "id",
@@ -3817,7 +3788,6 @@
       "tags": [
         "mail_accounts"
       ],
-      "description": "Pass a user object to serializer",
       "params": [
         {
           "name": "id",
@@ -3849,7 +3819,6 @@
       "tags": [
         "mail_accounts"
       ],
-      "description": "Pass a user object to serializer",
       "params": [
         {
           "name": "id",
@@ -3892,7 +3861,6 @@
       "tags": [
         "mail_rules"
       ],
-      "description": "Pass a user object to serializer",
       "body": {
         "required": true,
         "contentTypes": [
@@ -3924,7 +3892,6 @@
       "tags": [
         "mail_rules"
       ],
-      "description": "Pass a user object to serializer",
       "params": [
         {
           "name": "id",
@@ -3952,7 +3919,6 @@
       "tags": [
         "mail_rules"
       ],
-      "description": "Pass a user object to serializer",
       "params": [
         {
           "name": "page",
@@ -3991,7 +3957,6 @@
       "tags": [
         "mail_rules"
       ],
-      "description": "Pass a user object to serializer",
       "params": [
         {
           "name": "id",
@@ -4033,7 +3998,6 @@
       "tags": [
         "mail_rules"
       ],
-      "description": "Pass a user object to serializer",
       "params": [
         {
           "name": "id",
@@ -4065,7 +4029,6 @@
       "tags": [
         "mail_rules"
       ],
-      "description": "Pass a user object to serializer",
       "params": [
         {
           "name": "id",
@@ -4163,7 +4126,6 @@
       "tags": [
         "processed_mail"
       ],
-      "description": "Pass a user object to serializer",
       "params": [
         {
           "name": "ordering",
@@ -4224,7 +4186,6 @@
       "tags": [
         "processed_mail"
       ],
-      "description": "Pass a user object to serializer",
       "params": [
         {
           "name": "id",
@@ -4584,7 +4545,6 @@
       "tags": [
         "saved_views"
       ],
-      "description": "Prefetch Django-Guardian permissions for a list before serialization, to avoid N+1 queries.",
       "body": {
         "required": true,
         "contentTypes": [
@@ -4616,7 +4576,6 @@
       "tags": [
         "saved_views"
       ],
-      "description": "Prefetch Django-Guardian permissions for a list before serialization, to avoid N+1 queries.",
       "params": [
         {
           "name": "id",
@@ -4644,7 +4603,6 @@
       "tags": [
         "saved_views"
       ],
-      "description": "Prefetch Django-Guardian permissions for a list before serialization, to avoid N+1 queries.",
       "params": [
         {
           "name": "full_perms",
@@ -4698,7 +4656,6 @@
       "tags": [
         "saved_views"
       ],
-      "description": "Prefetch Django-Guardian permissions for a list before serialization, to avoid N+1 queries.",
       "params": [
         {
           "name": "id",
@@ -4740,7 +4697,6 @@
       "tags": [
         "saved_views"
       ],
-      "description": "Prefetch Django-Guardian permissions for a list before serialization, to avoid N+1 queries.",
       "params": [
         {
           "name": "full_perms",
@@ -4779,7 +4735,6 @@
       "tags": [
         "saved_views"
       ],
-      "description": "Prefetch Django-Guardian permissions for a list before serialization, to avoid N+1 queries.",
       "params": [
         {
           "name": "id",
@@ -4904,7 +4859,6 @@
       "tags": [
         "share_link_bundles"
       ],
-      "description": "Pass a user object to serializer",
       "body": {
         "required": true,
         "contentTypes": [
@@ -4936,7 +4890,6 @@
       "tags": [
         "share_link_bundles"
       ],
-      "description": "Pass a user object to serializer",
       "params": [
         {
           "name": "id",
@@ -4964,7 +4917,6 @@
       "tags": [
         "share_link_bundles"
       ],
-      "description": "Pass a user object to serializer",
       "params": [
         {
           "name": "created__date__gt",
@@ -5249,7 +5201,6 @@
       "tags": [
         "share_link_bundles"
       ],
-      "description": "Pass a user object to serializer",
       "params": [
         {
           "name": "id",
@@ -5281,7 +5232,6 @@
       "tags": [
         "share_links"
       ],
-      "description": "Pass a user object to serializer",
       "body": {
         "contentTypes": [
           "application/json",
@@ -5312,7 +5262,6 @@
       "tags": [
         "share_links"
       ],
-      "description": "Pass a user object to serializer",
       "params": [
         {
           "name": "id",
@@ -5340,7 +5289,6 @@
       "tags": [
         "share_links"
       ],
-      "description": "Pass a user object to serializer",
       "params": [
         {
           "name": "created__date__gt",
@@ -5557,7 +5505,6 @@
       "tags": [
         "share_links"
       ],
-      "description": "Pass a user object to serializer",
       "params": [
         {
           "name": "id",
@@ -5632,7 +5579,6 @@
       "tags": [
         "storage_paths"
       ],
-      "description": "Mixin to add document count to queryset, permissions-aware if needed",
       "body": {
         "required": true,
         "contentTypes": [
@@ -5692,7 +5638,6 @@
       "tags": [
         "storage_paths"
       ],
-      "description": "Mixin to add document count to queryset, permissions-aware if needed",
       "params": [
         {
           "name": "full_perms",
@@ -5822,7 +5767,6 @@
       "tags": [
         "storage_paths"
       ],
-      "description": "Mixin to add document count to queryset, permissions-aware if needed",
       "params": [
         {
           "name": "id",
@@ -5864,7 +5808,6 @@
       "tags": [
         "storage_paths"
       ],
-      "description": "Mixin to add document count to queryset, permissions-aware if needed",
       "params": [
         {
           "name": "full_perms",
@@ -5935,7 +5878,6 @@
       "tags": [
         "storage_paths"
       ],
-      "description": "Mixin to add document count to queryset, permissions-aware if needed",
       "params": [
         {
           "name": "id",
@@ -5978,7 +5920,6 @@
       "tags": [
         "tags"
       ],
-      "description": "Mixin to add document count to queryset, permissions-aware if needed",
       "body": {
         "required": true,
         "contentTypes": [
@@ -6010,7 +5951,6 @@
       "tags": [
         "tags"
       ],
-      "description": "Mixin to add document count to queryset, permissions-aware if needed",
       "params": [
         {
           "name": "id",
@@ -6038,7 +5978,6 @@
       "tags": [
         "tags"
       ],
-      "description": "Build a children map once to avoid per-parent queries in the serializer.",
       "params": [
         {
           "name": "full_perms",
@@ -6148,7 +6087,6 @@
       "tags": [
         "tags"
       ],
-      "description": "Mixin to add document count to queryset, permissions-aware if needed",
       "params": [
         {
           "name": "id",
@@ -6190,7 +6128,6 @@
       "tags": [
         "tags"
       ],
-      "description": "Mixin to add document count to queryset, permissions-aware if needed",
       "params": [
         {
           "name": "full_perms",
@@ -6229,7 +6166,6 @@
       "tags": [
         "tags"
       ],
-      "description": "Mixin to add document count to queryset, permissions-aware if needed",
       "params": [
         {
           "name": "id",

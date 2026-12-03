@@ -179,7 +179,7 @@ func (b *builder) operation(method, path string, item *openapi3.PathItem, op *op
 		Path:        path,
 		Tags:        op.Tags,
 		Summary:     op.Summary,
-		Description: op.Description,
+		Description: description(op.Description),
 		Deprecated:  op.Deprecated,
 	}
 	params, err := b.params(item.Parameters, op.Parameters, o.Method+" "+path)
