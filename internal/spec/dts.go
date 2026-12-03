@@ -73,6 +73,51 @@ func DTS(m *Model) ([]byte, error) {
 type Renderer struct {
 	Model *Model
 	Depth int
+
+	// named, when set, collects the components a rendering names rather
+	// than inlines.
+	named map[string]bool
+}
+
+// Describe renders op's signature like Signature, and also returns the
+// types it names rather than inlines, sorted: components, and DownloadedFile
+// for a binary operation.
+func (r Renderer) Describe(op Operation) (string, []string, error) {
+	r.named = map[string]bool{}
+	sig, err := r.Signature(op)
+	if err != nil {
+		return "", nil, err
+	}
+	return sig, r.namedList(), nil
+}
+
+// Declaration renders the component name as a declaration, inlining the
+// components its properties refer to up to Depth levels deep. It also
+// returns the components it names rather than inlines, sorted.
+// "DownloadedFile", the type binary operations return, is declared too.
+func (r Renderer) Declaration(name string) (string, []string, error) {
+	if name == "DownloadedFile" {
+		return downloadedFile, nil, nil
+	}
+	s, ok := r.Model.Schemas[name]
+	if !ok {
+		return "", nil, fmt.Errorf("no component named %q", name)
+	}
+	r.named = map[string]bool{}
+	decl, err := r.declare(name, s)
+	if err != nil {
+		return "", nil, err
+	}
+	return decl, r.namedList(), nil
+}
+
+func (r Renderer) namedList() []string {
+	names := make([]string, 0, len(r.named))
+	for name := range r.named {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return names
 }
 
 // Type renders s as a TypeScript type expression.
@@ -180,6 +225,9 @@ func (r Renderer) params(params []Param) (string, bool, error) {
 // result renders what an operation's promise resolves to.
 func (r Renderer) result(op Operation) (string, error) {
 	if op.IsBinaryResponse {
+		if r.named != nil {
+			r.named["DownloadedFile"] = true
+		}
 		return "DownloadedFile", nil
 	}
 	var types []string
@@ -285,6 +333,9 @@ func (r Renderer) base(s *Schema, depth int, ind string) (tsType, error) {
 			return tsType{}, fmt.Errorf("reference to unknown component %q", s.Ref)
 		}
 		if depth <= 0 {
+			if r.named != nil {
+				r.named[s.Ref] = true
+			}
 			return atom(s.Ref), nil
 		}
 		return r.typ(c, depth-1, ind)

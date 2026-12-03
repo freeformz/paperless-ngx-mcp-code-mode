@@ -9,13 +9,17 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 
 	"github.com/caarlos0/env/v11"
+	mcpserver "github.com/mark3labs/mcp-go/server"
 	"github.com/spf13/cobra"
 
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/config"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/paperless"
+	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/server"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/spec"
 )
 
@@ -46,7 +50,8 @@ func mcpCmd() *cobra.Command {
 		Use:   "mcp",
 		Short: "Run the MCP server over stdio",
 		Long: "Run the MCP server over stdio. It is configured through environment variables; " +
-			"see the README. For now it checks the configuration, fetches the schema, builds or loads from its cache the operation model and TypeScript declarations, and exits.",
+			"see the README. It fetches the schema, builds the operation model and TypeScript declarations or loads them from its cache, " +
+			"then serves MCP on stdin and stdout until stdin closes or it gets a signal.",
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		PreRunE:      loadConfig,
@@ -56,8 +61,23 @@ func mcpCmd() *cobra.Command {
 				return err
 			}
 			log := logger(cmd)
+
+			// Signals cancel ctx, so they end the schema fetch, the cache
+			// lock wait and the server alike. Go's default action for them
+			// exits without running defers. SIGPIPE, raised when a response
+			// is written after the client has gone, is ignored so that the
+			// write fails with EPIPE instead. SIGHUP and SIGPIPE are never
+			// raised on Windows.
+			signal.Ignore(syscall.SIGPIPE)
+			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+			defer stop()
+			// Until stop runs, NotifyContext swallows every signal after the
+			// first; restoring the default action lets a second one end a
+			// stalled shutdown.
+			context.AfterFunc(ctx, stop)
+
 			client := paperless.New(cfg.URL, cfg.Token, cfg.HTTPTimeout.D())
-			doc, err := spec.Fetch(cmd.Context(), client)
+			doc, err := spec.Fetch(ctx, client)
 			if err != nil {
 				return err
 			}
@@ -68,7 +88,7 @@ func mcpCmd() *cobra.Command {
 			if err != nil {
 				log.Warn("caching is off", "err", err)
 			}
-			artifacts, out, err := spec.Process(cmd.Context(), cache, doc)
+			artifacts, out, err := spec.Process(ctx, cache, doc)
 			if err != nil {
 				return err
 			}
@@ -86,8 +106,24 @@ func mcpCmd() *cobra.Command {
 			log.Info("spec ready", "operations", len(artifacts.Model.Operations),
 				"schemas", len(artifacts.Model.Schemas), "dts_bytes", len(artifacts.DTS))
 
-			// The MCP server starts here (#8).
-			return nil
+			srv, err := server.New(server.Options{
+				Artifacts: artifacts,
+				Version:   version,
+				Blocked:   server.ReadOnly(cfg.ReadOnly),
+			})
+			if err != nil {
+				return err
+			}
+			stdio := mcpserver.NewStdioServer(srv)
+			stdio.SetErrorLogger(slog.NewLogLogger(log.Handler(), slog.LevelError))
+			log.Info("serving MCP on stdio", "read_only", cfg.ReadOnly)
+			err = stdio.Listen(ctx, cmd.InOrStdin(), cmd.OutOrStdout())
+			if errors.Is(err, context.Canceled) && ctx.Err() != nil {
+				// A signal cancelled ctx: shutting down on request succeeds.
+				log.Info("stopped", "reason", context.Cause(ctx))
+				return nil
+			}
+			return err
 		},
 	}
 }

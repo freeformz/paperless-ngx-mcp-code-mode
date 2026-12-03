@@ -3,8 +3,11 @@ package spec
 import (
 	"bytes"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -265,5 +268,72 @@ func TestDTSRejects(t *testing.T) {
 				t.Errorf("DTS() = %v, want an error containing %q", err, tt.want)
 			}
 		})
+	}
+}
+
+// TestRendererNamed checks, for every operation and component at depths 0
+// to 3, that Describe and Declaration report exactly the types their text
+// names.
+func TestRendererNamed(t *testing.T) {
+	m, _ := buildFixture(t)
+	known := map[string]bool{"DownloadedFile": true}
+	for name := range m.Schemas {
+		known[name] = true
+	}
+	for depth := range 4 {
+		r := Renderer{Model: m, Depth: depth}
+		for _, op := range m.Operations {
+			text, names, err := r.Describe(op)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if sig, _ := r.Signature(op); sig != text {
+				t.Errorf("%s, depth %d: Describe's text differs from Signature's", op.ID, depth)
+			}
+			checkNamed(t, fmt.Sprintf("%s, depth %d", op.ID, depth), known, text, names)
+		}
+		for name := range m.Schemas {
+			text, names, err := r.Declaration(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// The declared name itself isn't a reference.
+			text = strings.Replace(text, "interface "+name+" ", "interface _ ", 1)
+			text = strings.Replace(text, "type "+name+" = ", "type _ = ", 1)
+			checkNamed(t, fmt.Sprintf("%s, depth %d", name, depth), known, text, names)
+		}
+	}
+	if _, _, err := (Renderer{Model: m}).Declaration("NoSuchThing"); err == nil {
+		t.Error("Declaration of an unknown name succeeded")
+	}
+	text, names, err := Renderer{Model: m}.Declaration("DownloadedFile")
+	if err != nil || !strings.Contains(text, "interface DownloadedFile") || len(names) != 0 {
+		t.Errorf("Declaration(DownloadedFile) = %q, %v, %v", text, names, err)
+	}
+}
+
+var (
+	commentRE = regexp.MustCompile(`(?s)/\*.*?\*/`)
+	stringRE  = regexp.MustCompile(`"(?:[^"\\]|\\.)*"`)
+	identRE   = regexp.MustCompile(`[A-Za-z_$][A-Za-z0-9_$]*`)
+)
+
+// checkNamed fails t unless names are exactly the known types that text,
+// without its comments and string literals, refers to.
+func checkNamed(t *testing.T, what string, known map[string]bool, text string, names []string) {
+	t.Helper()
+	text = stringRE.ReplaceAllString(commentRE.ReplaceAllString(text, ""), "")
+	want := map[string]bool{}
+	for _, id := range identRE.FindAllString(text, -1) {
+		if known[id] {
+			want[id] = true
+		}
+	}
+	got := map[string]bool{}
+	for _, n := range names {
+		got[n] = true
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("%s: names %v, the text refers to %v", what, slices.Sorted(maps.Keys(got)), slices.Sorted(maps.Keys(want)))
 	}
 }
