@@ -182,6 +182,31 @@ func (b ByteSize) String() string {
 	return strconv.FormatInt(int64(b), 10)
 }
 
+// MinOutputSize is the smallest OutputSize: smaller caps would cut almost
+// every result or log.
+const MinOutputSize = 8 << 10
+
+// OutputSize caps how much of an execute's output (result or logs) goes back
+// to the model. It is written like ByteSize and must be at least
+// MinOutputSize (8KiB).
+type OutputSize int64
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (o *OutputSize) UnmarshalText(text []byte) error {
+	var b ByteSize
+	if err := b.UnmarshalText(text); err != nil {
+		return err
+	}
+	if b < MinOutputSize {
+		return fmt.Errorf("size %q must be at least %s", text, ByteSize(MinOutputSize))
+	}
+	*o = OutputSize(b)
+	return nil
+}
+
+// String implements fmt.Stringer.
+func (o OutputSize) String() string { return ByteSize(o).String() }
+
 // PositiveDuration is a time.Duration greater than zero, written in
 // time.ParseDuration form such as 30s or 2m.
 type PositiveDuration time.Duration

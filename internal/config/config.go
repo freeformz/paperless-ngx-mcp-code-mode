@@ -40,12 +40,13 @@ type Config struct {
 	Exec Exec `envPrefix:"PAPERLESS_MCP_EXEC_"`
 }
 
-// Exec holds the limits for one execute call.
+// Exec holds the limits for one execute call. There is no memory limit:
+// users bound the server's memory with their OS's own tools.
 type Exec struct {
 	Timeout        PositiveDuration `env:"TIMEOUT" envDefault:"30s"`
-	Memory         ByteSize         `env:"MEMORY" envDefault:"64MiB"`
 	MaxCalls       PositiveInt      `env:"MAX_CALLS" envDefault:"200"`
-	ResultMaxBytes ByteSize         `env:"RESULT_MAX_BYTES" envDefault:"24KiB"`
+	ResultMaxBytes OutputSize       `env:"RESULT_MAX_BYTES" envDefault:"24KiB"`
+	LogMaxBytes    OutputSize       `env:"LOG_MAX_BYTES" envDefault:"8KiB"`
 }
 
 // keyPrefix is the prefix of the server's own variables, the ones

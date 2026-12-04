@@ -19,7 +19,7 @@ These are from the PRD. Don't drift from them without updating it.
   - Config field types must not be structs with exported fields, and must not be slices of structs: env recurses into those as nested config.
   - Test the types themselves. Don't test env, for example by setting variables and calling `env.ParseAs`.
 - **API spec:** fetched live from `{PAPERLESS_URL}/api/schema/` at startup. If the fetch fails, the server exits non-zero. The processed artifacts (operation model and `.d.ts`) are cached on disk; the bleve index is built in memory at startup, keyed by `sha256(schema) + processorVersion`. Bump `spec.ProcessorVersion` whenever their format changes; `TestProcessorVersion` fails when a golden file changes without a bump.
-- **Sandbox:** JS/TS runs on `fastschema/qjs` (QuickJS on wazero), and TypeScript types are stripped with esbuild. Each call gets a fresh runtime. There is no network, filesystem or env access, and the API token never enters the sandbox.
+- **Sandbox:** JS/TS runs on `goja`, behind the engine-neutral `sandbox.Runtime` interface, and TypeScript types are stripped with esbuild. Each call gets a fresh VM. There is no network, filesystem or env access, and the API token never enters the sandbox. There is no memory limit: users bound the server's memory with OS tools. `testdata/golden/sandbox-globals.txt` lists every global a script can reach; review any change to it.
 - **Typed binding:** `api.<operationId>(params?, body?)`. `params` is a flat object of path and query parameters, named exactly as in the spec; `body` is the request body. The host validates every call against the spec before sending it, and unknown parameters are errors.
 - **Read-only mode:** `PAPERLESS_MCP_READ_ONLY` blocks write operations, except those on an explicit allow-list of read-only POSTs.
 - **Uploads:** an upload's local path must be inside `PAPERLESS_MCP_UPLOAD_DIRS`.
@@ -38,6 +38,7 @@ make schema-fixture # regenerate testdata/schema.json from the pinned image (see
 go test ./internal/spec -run 'TestModelGolden|TestDTSGolden' -update   # regenerate the goldens in testdata/golden; review the diff
 go test ./internal/server -run TestDescribeGolden -update               # regenerate testdata/golden/describe.txt
 go test ./internal/search -run TestSearchGolden -update                 # regenerate testdata/golden/search.txt
+go test ./internal/sandbox -run TestRunGlobalsGolden -update          # regenerate testdata/golden/sandbox-globals.txt after reviewing the new globals
 go test ./internal/spec -run TestName   # run a single test
 ```
 
@@ -48,9 +49,9 @@ go test ./internal/spec -run TestName   # run a single test
   - `config`: the env config, built on caarlos0/env, with self-validating field types
   - `paperless`: the HTTP client: token and pinned API version on every request, requests only to `PAPERLESS_URL`'s origin, no redirects followed, no proxy, no token in errors (#4)
   - `spec`: schema fetch, the normalized model (`Build`, on kin-openapi, with `fixes.go` for known schema mistakes), `.d.ts` generation the disk cache (#4–#7), and `internalDocstrings`, the Django docstrings dropped from descriptions (#9)
-  - `server`: the MCP server, its instructions and its tools: `describe` (#8) and `search` (#9); `execute` is a placeholder until #10. Tool failures are tool results (`isError`), never protocol errors
+  - `server`: the MCP server, its instructions and its tools: `describe` (#8) and `search` (#9); `execute` is a placeholder until #13, which wires it to the sandbox. Tool failures are tool results (`isError`), never protocol errors
   - `search`: the in-memory bleve index over operations and schema names, behind the `search` tool and `describe`'s suggestions (#9)
-  - `sandbox`: the qjs runtime and the `api` binding (#10, #11)
+  - `sandbox`: the goja runtime (`Runtime`, the JS prelude in `prelude.js`, limits, `Truncate`) (#10) and the `api` binding (#11)
   - `paperlesstest`: runs the pinned paperless-ngx image for tests (#3)
 
 ## Conventions
@@ -59,7 +60,7 @@ go test ./internal/spec -run TestName   # run a single test
 - Don't mock paperless behaviour. Where a test depends on how paperless responds, start the real image with `paperlesstest.Start(t)` (testcontainers-go). Those tests need a Docker-compatible API (Docker, Colima, Podman, or Apple's container through socktainer with `DOCKER_HOST=unix://$HOME/.socktainer/container.sock`), and skip without one or under `-short`; CI runs them. See `testdata/README.md`.
 - No code except `main` panics. Return errors instead, including for "can't happen" cases. In tests, call `t.Fatal` before using a value a failed check left nil.
 - Keep the MCP tool descriptions and server instructions small; the token budgets are in the PRD (section 6). Context cost is the main reason this project exists.
-- esbuild is only a test dependency (it checks that the generated `.d.ts` parses) until the sandbox uses it (#10).
+- esbuild strips TypeScript in the sandbox, and a test uses it to check that the generated `.d.ts` parses.
 - Release tooling (goreleaser, MCPB) follows `../paperless-ngx-mcp`.
 
 ## Agent skills

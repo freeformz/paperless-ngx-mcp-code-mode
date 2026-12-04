@@ -10,7 +10,7 @@ This is a "code mode" [MCP](https://modelcontextprotocol.io) server for [Paperle
 |---|---|
 | `search` | Fuzzy full-text search over the API operations (bleve). It can also run JS against the spec for structural questions. |
 | `describe` | The full detail of one operation: its TypeScript signature, parameters, and request and response shapes. |
-| `execute` | Runs JavaScript or TypeScript in a sandbox (QuickJS on WebAssembly) against a typed `api` object, and returns the result. |
+| `execute` | Runs JavaScript or TypeScript in a sandbox ([goja](https://github.com/dop251/goja)) against a typed `api` object, and returns the result. |
 
 Agents load three small tool definitions instead of more than a hundred. Multi-step work runs as a single script, and intermediate results never pass through the model's context.
 
@@ -67,9 +67,9 @@ Everything is set through environment variables. If a value is invalid, the serv
 | `PAPERLESS_MCP_UPLOAD_DIRS` | | none (uploads are disabled); separated by `:` on Unix and `;` on Windows |
 | `PAPERLESS_MCP_HTTP_TIMEOUT` | | `30s` |
 | `PAPERLESS_MCP_EXEC_TIMEOUT` | | `30s` |
-| `PAPERLESS_MCP_EXEC_MEMORY` | | `64MiB` (IEC units: `KiB`, `MiB`, `GiB`) |
 | `PAPERLESS_MCP_EXEC_MAX_CALLS` | | `200` |
-| `PAPERLESS_MCP_EXEC_RESULT_MAX_BYTES` | | `24KiB` |
+| `PAPERLESS_MCP_EXEC_RESULT_MAX_BYTES` | | `24KiB` (IEC units: `KiB`, `MiB`, `GiB`; at least `8KiB`) |
+| `PAPERLESS_MCP_EXEC_LOG_MAX_BYTES` | | `8KiB` (at least `8KiB`) |
 
 ## License
 

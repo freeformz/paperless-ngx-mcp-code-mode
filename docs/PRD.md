@@ -41,7 +41,7 @@ The users are LLM agents: Claude, OpenAI and Google models, running in MCP clien
 | Server language | Go (1.27, matching the existing repo) | |
 | MCP SDK / transport | `github.com/mark3labs/mcp-go`, stdio | Same as the existing server. |
 | Execute language | JavaScript, with TypeScript accepted (types stripped) | Models write it best. |
-| Sandbox | [fastschema/qjs](https://github.com/fastschema/qjs) (QuickJS compiled to WASM, run on wazero) | No cgo, isolated in WASM memory, async host functions, memory and time limits. |
+| Sandbox | [goja](https://github.com/dop251/goja), behind an engine-neutral `sandbox.Runtime` interface (#10) | Pure Go, exposes nothing beyond ECMAScript by default, interruptible, and the Go GC manages its values. No memory limit: users bound the server's memory with their OS's tools. fastschema/qjs was dropped; see section 8. |
 | TS support | esbuild Go API (`api.Transform` with the TS loader) | Strips types only; no type checking. |
 | API spec source | Fetched **live** from the instance's `/api/schema/` at startup, with the processed form **cached on disk** keyed by schema hash | See section 5.1. |
 | API binding | **Typed per-operation functions**: `api.<operationId>(params?, body?)` | Generated at runtime from the spec. See 5.4.1. |
@@ -50,7 +50,7 @@ The users are LLM agents: Claude, OpenAI and Google models, running in MCP clien
 | Binary I/O | Files on disk | Downloads go to `PAPERLESS_MCP_DOWNLOAD_DIR` and return a path. Uploads take a local path, which must be under `PAPERLESS_MCP_UPLOAD_DIRS`. |
 | Configuration | All env handling goes through [caarlos0/env](https://github.com/caarlos0/env) | See 5.5. |
 | Execute output | Both: the script's `return` value is the main result, and `console.log` output is attached | |
-| Limits | Defaults: 30s wall time, 64MiB memory, 200 API calls per execute. Configurable via env vars | |
+| Limits | Defaults: 30s wall time, 200 API calls, 24KiB result and 8KiB logs per execute. Configurable via env vars | No memory limit (see Sandbox). |
 | Spec fetch failure | Fail fast: the server exits non-zero at startup | |
 | Relationship to existing repo | Standalone. Patterns may be copied (auth headers, redirect handling, MCPB manifest, Makefile and CI) | |
 
@@ -143,8 +143,9 @@ Input: `{ code: string }`. The code is the body of an async function: top-level 
 - `api.<operationId>(params?, body?)`: see 5.4.1 for the full call shape.
 - `api.paginate(operationId, params?, {max?})` is an async iterator over all items across pages, with `max` as a safety cap.
 - `api.request(method, path, params?, body?)`: **not in v1.** It is kept as an option if the typed functions turn out to be insufficient.
-- `console.log/info/warn/error` output is captured.
-- `sleep(ms)` is bounded by the wall-time limit. It is useful for polling `tasks`.
+- `console.log/info/debug/warn/error` output is captured.
+- `sleep(ms)` is bounded by the wall-time limit. It is useful for polling `tasks`. A negative, NaN or infinite `ms` throws `RangeError`.
+- Shims for what goja lacks: `setTimeout`/`clearTimeout`, `structuredClone` (with Map, Set, Date and cycles), and an en-US `Number.prototype.toLocaleString` (goja's throws for a locale argument). `Intl`, `URL`, `TextEncoder` and `crypto` wait until the evaluation (#16) shows a need.
 
 **Binary:**
 - Operations with `isBinaryResponse` save the response body to `PAPERLESS_MCP_DOWNLOAD_DIR` (default: a temporary directory that is removed on shutdown). They return `{path, contentType, bytes, filename}`.
@@ -222,7 +223,16 @@ api.documents_partial_update(params: { id: number }, body: PatchedDocumentReques
 **Isolation:**
 - There is no `fetch`, no network, no filesystem and no environment access in the sandbox.
 - The token never enters the sandbox.
-- A fresh qjs runtime is created for every call; no state persists between executions.
+- A fresh goja VM is created for every call; no state persists between executions. At most 4 executes run at once; one waiting for a slot spends its own wall time waiting.
+- A script reaches only the ECMAScript built-ins, goja's `GoError`, and what the prelude defines. `testdata/golden/sandbox-globals.txt` lists every reachable global with the members of each and of its prototype, and a test fails when the list changes. Host function paths and error classes can't reuse any of those names.
+- `clearTimeout` cancels the pending timer, so a cleared timer doesn't keep a stuck script waiting.
+- Source maps are only loaded by our own loader; goja's default follows `//# sourceMappingURL=` to the filesystem.
+
+**Pipeline** (`internal/sandbox`, #10):
+- esbuild strips TypeScript (target ES2022, async generators compiled down since goja lacks them). The code is wrapped as the body of an async function expression *before* the transform, so top-level `await` and `return` work.
+- A JavaScript prelude defines `console`, `sleep`, the shims, the error classes and the host functions, and keeps the host object in a closure the script can't reach.
+- Host functions return promises. Each call runs on a goroutine and is settled on the VM's goroutine by a small event loop of our own (goja_nodejs's installs a filesystem `require`). At most 4 calls are in flight per execute, so `Promise.all` over many items can't flood paperless. Arguments and results cross as JSON strings, so no engine values reach Go.
+- An error from a host call is rethrown with the stack of the call site, captured before the `await`.
 
 **Read-only mode:**
 - With `PAPERLESS_MCP_READ_ONLY=true`, calling any `isWrite` operation throws `ReadOnlyError` before any request is sent.
@@ -234,17 +244,22 @@ api.documents_partial_update(params: { id: number }, body: PatchedDocumentReques
 | Limit | Env var | Default |
 |---|---|---|
 | Wall time | `PAPERLESS_MCP_EXEC_TIMEOUT` | `30s` |
-| Memory | `PAPERLESS_MCP_EXEC_MEMORY` | `64MiB` |
 | API calls | `PAPERLESS_MCP_EXEC_MAX_CALLS` | `200` |
-| Result size | `PAPERLESS_MCP_EXEC_RESULT_MAX_BYTES` | `24KiB`, roughly 6k tokens |
+| Result size | `PAPERLESS_MCP_EXEC_RESULT_MAX_BYTES` | `24KiB`, roughly 6k tokens; at least `8KiB` |
+| Log size | `PAPERLESS_MCP_EXEC_LOG_MAX_BYTES` | `8KiB`; at least `8KiB` |
 
 - If a limit is breached, execution stops and the tool returns a structured error, along with any logs captured so far.
+- The wall time is one deadline over the whole execute. It interrupts running JavaScript, cancels in-flight host calls and `sleep`, and the runtime waits for every goroutine before returning. The timeout and the call limit are recorded in Go and checked before the script's own outcome, so a script can't catch them, not even with `finally { return }`.
+- A script waiting on a promise that nothing can settle (no host call or timer in flight) fails at once.
+- Fixed limits, not configurable: a regular expression match times out after 1s with a catchable error (goja can't interrupt a match; this sets `regexp2.DefaultMatchTimeout`, process-wide), and the call stack is capped at 10,000 frames (`RangeError`).
+- A Go panic in a host function ends the execute with an error.
 
 **Result:**
-- The result is `{result, logs, calls: n, truncated: bool}`.
-- `result` is the return value serialized as JSON. `undefined` becomes `null`; `BigInt`s and cycles are handled.
-- If the result is over the size cap, it is truncated in a way that keeps the JSON valid: arrays are cut, with a `{"…": "N more items"}` marker, and long strings are trimmed. The response also includes a hint to filter or aggregate in code.
-- A script error returns its message and a stack trace mapped back to the user's code.
+- The result is `{result, logs, calls: n, truncated: bool, hint?}`.
+- `result` is the return value serialized as JSON by the prelude: `undefined`, `NaN` and `Infinity` become `null`, a `BigInt` a decimal string, a `Map` an object, a `Set` an array, a `Date` its ISO string, an `Error` its name, message and fields, and a cycle `"[Circular]"`.
+- If the result is over the size cap, it is truncated in a way that keeps the JSON valid (`sandbox.Truncate`). It finds the largest level L at which keeping L items of every array (at least 1) and 16·L characters of every string, at every depth, fits. Cut arrays end with a `{"…": "N more items"}` marker and cut strings with `…`; objects keep every key. `hint` then says to filter or aggregate in code. If even one item per array and empty strings don't fit, the execute fails with that advice instead.
+- Logs keep the first lines that fit, then `… N more lines`. `warn` and `error` lines get a `[warn]` or `[error]` prefix; arguments are formatted like Node (strings as they are, the rest as JSON).
+- A script error returns its name, message and stack, mapped back to the user's own lines through esbuild's source map, with prelude frames dropped and at most 20 frames. A syntax error that esbuild finds gives the line, column and line text; esbuild parses the code before goja does, so goja's own parser has nothing left to reject in practice, and its message is passed on as is.
 
 ### 5.5 Configuration
 
@@ -264,9 +279,9 @@ A variable that is set but empty counts as unset.
 | `PAPERLESS_MCP_UPLOAD_DIRS` | | `UploadDirs`: list split by the platform list separator (`:` on Unix, `;` on Windows). Every entry must be an absolute, existing directory, stored with symlinks resolved. If any entry is bad, startup fails. | none (uploads disabled) |
 | `PAPERLESS_MCP_HTTP_TIMEOUT` | | `PositiveDuration` | `30s` (per API call) |
 | `PAPERLESS_MCP_EXEC_TIMEOUT` | | `PositiveDuration` | `30s` |
-| `PAPERLESS_MCP_EXEC_MEMORY` | | `ByteSize`: bytes, or IEC units only (`KiB`, `MiB`, `GiB`) | `64MiB` |
 | `PAPERLESS_MCP_EXEC_MAX_CALLS` | | `PositiveInt` | `200` |
-| `PAPERLESS_MCP_EXEC_RESULT_MAX_BYTES` | | `ByteSize` | `24KiB` |
+| `PAPERLESS_MCP_EXEC_RESULT_MAX_BYTES` | | `OutputSize`: a `ByteSize` (bytes, or IEC units only: `KiB`, `MiB`, `GiB`) of at least `8KiB`; a smaller value fails startup | `24KiB` |
+| `PAPERLESS_MCP_EXEC_LOG_MAX_BYTES` | | `OutputSize` | `8KiB` |
 
 **Unknown keys.** At startup, any variable that starts with `PAPERLESS_MCP_` but is not in this table is logged as a warning, since it is probably a typo. `config.UnknownKeys` finds them.
 
@@ -330,7 +345,7 @@ Exit: `describe` works for every operation in the fixture, and a second startup 
 - Golden ranking tests, for example "add tag" ranks the bulk edit operation in the top 3, "trash" ranks trash, and a typo such as "corespondent" still matches.
 
 **Phase 3: Sandbox and `execute` (JSON operations)**
-- The qjs runtime pool, with one fresh runtime per call.
+- The goja runtime, with one fresh VM per call (#10).
 - esbuild TS stripping and the async-function wrapper.
 - The typed `api` binding, host-side validation, `ApiError` and `paginate`.
 - Read-only mode, all limits, result capture and truncation that keeps the JSON valid.
@@ -355,10 +370,10 @@ Exit: end-to-end scripts against the mock server, plus a manual smoke test again
 
 | Risk or question | Mitigation or next step |
 |---|---|
-| fastschema/qjs releases rarely (last was v0.0.6, 2025-10) | Keep the sandbox behind a `Runtime` interface, so goja (with no memory limit) or v8go can replace it. Pin and vendor qjs if needed. |
+| The sandbox engine | Settled in #10 on goja, after probing fastschema/qjs, modernc.org/quickjs and goja, and surveying Lua, Starlark, Risor v3 and others. fastschema/qjs v0.0.6 (no release since 2025-10) has no working interrupt ([fastschema/qjs#27](https://github.com/fastschema/qjs/issues/27)) and panics on cancellation, exposes the WASI filesystem and `std`/`os` with no way to turn them off ([#31](https://github.com/fastschema/qjs/issues/31), [#45](https://github.com/fastschema/qjs/issues/45)), leaks on `Close` ([PR #51](https://github.com/fastschema/qjs/pull/51)), breaks with wazero v1.12 ([PR #50](https://github.com/fastschema/qjs/pull/50)), and races when a promise is resolved from another goroutine. goja beat modernc.org/quickjs on GC-managed values (quickjs needs manual `Dup`/`Free`, and one missed `Free` leaks the VM's heap), async stack traces, native source maps and speed under `-race`. Its gaps are covered: the regex timeout, the stack cap, async generators compiled down by esbuild, and the `toLocaleString` shim. modernc.org/quickjs stays the fallback behind the same `sandbox.Runtime` interface. |
 | The drf-spectacular schema is incomplete for the document filter query parameters | Measure against the fixture. Add a curated overlay to fill gaps. Host-side unknown-parameter rejection depends on the spec being accurate. |
 | The schema may differ by user or permissions | Checked on 3.5.1: it doesn't (admin, no-permission user and anonymous are byte-identical). The cache is keyed by schema hash anyway. |
-| Size of binary and dependencies (bleve, esbuild, wazero with the qjs wasm) | Not a priority. Check for surprises only when the dependencies land. |
+| Size of binary and dependencies (bleve, esbuild, goja) | Not a priority. Check for surprises only when the dependencies land. |
 | Models may not know paperless semantics, even with the spec | Short per-operation notes from the overlay. Phase 6 evaluation. |
 | How large typical `describe` output is for big serializers (Document, Workflow) | Depth-limited inlining, default depth 1, no cap (see 5.3). `testdata/golden/signatures.txt` shows depths 0 to 2: depth 1 inlines `Document` (about 2.5KB for `documents_partial_update`). The largest outputs are `documents_list` (5.2KB at any depth) and `SearchResult` (9.4KB at depth 1). The whole `api.d.ts` is about 134KB for 3.5.1, and is never sent whole. Revisit with usage data. |
 | POST operations that only read | Explicit allow-list by operationId; document it. |

@@ -36,9 +36,9 @@ func TestUnknownKeysAcceptsEveryConfigKey(t *testing.T) {
 		"PAPERLESS_MCP_UPLOAD_DIRS",
 		"PAPERLESS_MCP_HTTP_TIMEOUT",
 		"PAPERLESS_MCP_EXEC_TIMEOUT",
-		"PAPERLESS_MCP_EXEC_MEMORY",
 		"PAPERLESS_MCP_EXEC_MAX_CALLS",
 		"PAPERLESS_MCP_EXEC_RESULT_MAX_BYTES",
+		"PAPERLESS_MCP_EXEC_LOG_MAX_BYTES",
 	}
 	var environ []string
 	for _, k := range keys {
