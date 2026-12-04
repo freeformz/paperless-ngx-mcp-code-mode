@@ -194,6 +194,20 @@ func TestByteSize(t *testing.T) {
 	})
 }
 
+func TestOutputSize(t *testing.T) {
+	runUnmarshal[OutputSize](t, []unmarshalCase{
+		{in: "8KiB", want: "8KiB"},
+		{in: "8192", want: "8KiB"},
+		{in: "24KiB", want: "24KiB"},
+		{in: "1MiB", want: "1MiB"},
+		{in: "8191", wantErr: "at least 8KiB"},
+		{in: "4KiB", wantErr: "at least 8KiB"},
+		{in: "0", wantErr: "greater than zero"},
+		{in: "64MB", wantErr: "invalid size"},
+		{in: "", wantErr: "blank"},
+	})
+}
+
 func TestPositiveDuration(t *testing.T) {
 	runUnmarshal[PositiveDuration](t, []unmarshalCase{
 		{in: "30s", want: "30s"},
