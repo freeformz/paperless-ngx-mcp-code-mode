@@ -49,7 +49,7 @@ go test ./internal/spec -run TestName   # run a single test
   - `config`: the env config, built on caarlos0/env, with self-validating field types
   - `paperless`: the HTTP client: token and pinned API version on every request, requests only to `PAPERLESS_URL`'s origin, no redirects followed, no proxy, no token in errors (#4)
   - `spec`: schema fetch, the normalized model (`Build`, on kin-openapi, with `fixes.go` for known schema mistakes), `.d.ts` generation the disk cache (#4–#7), and `internalDocstrings`, the Django docstrings dropped from descriptions (#9)
-  - `server`: the MCP server, its instructions and its tools: `describe` (#8) and `search` (#9); `execute` is a placeholder until #10. Tool failures are tool results (`isError`), never protocol errors
+  - `server`: the MCP server, its instructions and its tools: `describe` (#8) and `search` (#9); `execute` is a placeholder until #13, which wires it to the sandbox. Tool failures are tool results (`isError`), never protocol errors
   - `search`: the in-memory bleve index over operations and schema names, behind the `search` tool and `describe`'s suggestions (#9)
   - `sandbox`: the goja runtime (`Runtime`, the JS prelude in `prelude.js`, limits, `Truncate`) (#10) and the `api` binding (#11)
   - `paperlesstest`: runs the pinned paperless-ngx image for tests (#3)

@@ -32,6 +32,38 @@ func init() {
 	regexp2.DefaultMatchTimeout = RegexMatchTimeout
 }
 
+// builtinGlobals lists every global a script has before host functions and
+// error classes are added: the ECMAScript built-ins and the prelude's own.
+var builtinGlobals = sync.OnceValues(func() (map[string]bool, error) {
+	pre, err := prelude()
+	if err != nil {
+		return nil, fmt.Errorf("sandbox: compiling the prelude: %w", err)
+	}
+	vm := goja.New()
+	setup, err := vm.RunProgram(pre)
+	if err != nil {
+		return nil, fmt.Errorf("sandbox: running the prelude: %w", err)
+	}
+	setupFn, ok := goja.AssertFunction(setup)
+	if !ok {
+		return nil, errors.New("sandbox: the prelude is not a function")
+	}
+	host, err := newHostObject(vm, map[string]any{"funcs": []string{}, "errorClasses": []string{}})
+	if err != nil {
+		return nil, fmt.Errorf("sandbox: %w", err)
+	}
+	if _, err := setupFn(goja.Undefined(), host); err != nil {
+		return nil, fmt.Errorf("sandbox: running the prelude: %w", err)
+	}
+	names := map[string]bool{}
+	for o := vm.GlobalObject(); o != nil; o = o.Prototype() {
+		for _, k := range o.GetOwnPropertyNames() {
+			names[k] = true
+		}
+	}
+	return names, nil
+})
+
 type gojaRuntime struct {
 	cfg   Config
 	slots chan struct{}
@@ -114,8 +146,15 @@ type execution struct {
 	calls    int
 	fatal    error
 	logs     logBuffer
+	// timers holds the cancel channels of setTimeout timers in flight.
+	timers map[int]chan struct{}
+	// outcome is set when the script's promise settles.
+	outcome *outcome
+}
 
-	done    bool
+// outcome is how the script's promise settled: payload is the result's JSON
+// when ok, else the error as {name, message, stack}.
+type outcome struct {
 	ok      bool
 	payload string
 }
@@ -151,7 +190,11 @@ func (ex *execution) run(js string, sourceMap []byte) (string, error) {
 	if !ok {
 		return "", errors.New("sandbox: the prelude is not a function")
 	}
-	runV, err := setupFn(goja.Undefined(), ex.hostObject())
+	host, err := ex.hostObject()
+	if err != nil {
+		return "", fmt.Errorf("sandbox: %w", err)
+	}
+	runV, err := setupFn(goja.Undefined(), host)
 	if err != nil {
 		return "", fmt.Errorf("sandbox: running the prelude: %w", err)
 	}
@@ -162,15 +205,15 @@ func (ex *execution) run(js string, sourceMap []byte) (string, error) {
 
 	main, err := vm.RunProgram(prg)
 	if err != nil {
-		return "", ex.convert(err)
+		return "", ex.runError(err)
 	}
 	if _, ok := goja.AssertFunction(main); !ok {
 		return "", &ScriptError{Name: "SyntaxError", Message: "the code must be the body of a function; it closes the wrapper early"}
 	}
 	if _, err := runFn(goja.Undefined(), main); err != nil {
-		return "", ex.convert(err)
+		return "", ex.runError(err)
 	}
-	for !ex.done {
+	for ex.outcome == nil {
 		if ex.fatal != nil {
 			return "", ex.fatal
 		}
@@ -180,41 +223,50 @@ func (ex *execution) run(js string, sourceMap []byte) (string, error) {
 		select {
 		case job := <-ex.jobs:
 			if err := job(); err != nil {
-				return "", ex.convert(err)
+				return "", ex.runError(err)
 			}
 		case <-ex.ctx.Done():
 			return "", ex.ctx.Err()
 		}
 	}
-	if !ex.ok {
-		return "", scriptErrorFrom(ex.payload)
+	if !ex.outcome.ok {
+		return "", scriptErrorFrom(ex.outcome.payload)
 	}
-	return ex.payload, nil
+	return ex.outcome.payload, nil
 }
 
-func (ex *execution) hostObject() *goja.Object {
-	vm := ex.vm
-	o := vm.NewObject()
+func (ex *execution) hostObject() (*goja.Object, error) {
 	paths := make([]string, len(ex.cfg.Funcs))
 	for i, f := range ex.cfg.Funcs {
 		paths[i] = f.Path
 	}
-	classes := ex.cfg.ErrorClasses
-	if classes == nil {
-		classes = []string{}
-	}
-	set := func(k string, v any) {
+	return newHostObject(ex.vm, map[string]any{
+		"funcs":        paths,
+		"errorClasses": nonNil(ex.cfg.ErrorClasses),
+		"log":          func(level, msg string) { ex.logs.add(level, msg) },
+		"done":         func(ok bool, payload string) { ex.outcome = &outcome{ok: ok, payload: payload} },
+		"call":         ex.call,
+		"timer":        ex.timer,
+		"cancelTimer":  ex.cancelTimer,
+	})
+}
+
+// newHostObject builds the object the prelude receives.
+func newHostObject(vm *goja.Runtime, fields map[string]any) (*goja.Object, error) {
+	o := vm.NewObject()
+	for k, v := range fields {
 		if err := o.Set(k, v); err != nil {
-			panic(err) // recovered by Run; setting on a fresh object can't fail
+			return nil, fmt.Errorf("building the host object: %w", err)
 		}
 	}
-	set("funcs", paths)
-	set("errorClasses", classes)
-	set("log", func(level, msg string) { ex.logs.add(level, msg) })
-	set("done", func(ok bool, payload string) { ex.done, ex.ok, ex.payload = true, ok, payload })
-	set("call", ex.call)
-	set("timer", ex.timer)
-	return o
+	return o, nil
+}
+
+func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
 }
 
 // call starts host function i with the JSON array args.
@@ -231,7 +283,7 @@ func (ex *execution) call(i int, args string) goja.Value {
 		}
 		ex.calls++
 	}
-	return ex.start(f.Path, func(ctx context.Context) string {
+	return ex.goAsync(f.Path, func(ctx context.Context) string {
 		select {
 		case ex.callSlots <- struct{}{}:
 			defer func() { <-ex.callSlots }()
@@ -240,27 +292,46 @@ func (ex *execution) call(i int, args string) goja.Value {
 		}
 		out, err := f.Call(ctx, json.RawMessage(args))
 		return envelope(out, err)
-	})
+	}, nil)
 }
 
-// timer resolves after ms milliseconds, or never if the Run ends first.
-func (ex *execution) timer(ms float64) goja.Value {
+// timer resolves after ms milliseconds, or early if cancelTimer(id) is
+// called, so a cleared setTimeout stops counting as in flight. id 0 (sleep)
+// can't be cancelled.
+func (ex *execution) timer(ms float64, id int) goja.Value {
 	d := time.Duration(math.Min(ms, float64(24*time.Hour/time.Millisecond)) * float64(time.Millisecond))
-	return ex.start("timer", func(ctx context.Context) string {
+	stop := make(chan struct{})
+	if id != 0 {
+		if ex.timers == nil {
+			ex.timers = map[int]chan struct{}{}
+		}
+		ex.timers[id] = stop
+	}
+	return ex.goAsync("timer", func(ctx context.Context) string {
 		t := time.NewTimer(d)
 		defer t.Stop()
 		select {
 		case <-t.C:
+		case <-stop:
 		case <-ctx.Done():
 		}
 		return ""
-	})
+	}, func() { delete(ex.timers, id) })
 }
 
-// start runs work on a goroutine and returns a promise of its result, which
-// the event loop in run settles on the VM's goroutine. A panic in work ends
-// the Run with an error.
-func (ex *execution) start(name string, work func(context.Context) string) goja.Value {
+// cancelTimer ends timer id early. Its promise still resolves, and the
+// prelude ignores it.
+func (ex *execution) cancelTimer(id int) {
+	if stop, ok := ex.timers[id]; ok {
+		close(stop)
+		delete(ex.timers, id)
+	}
+}
+
+// goAsync runs work on a goroutine and returns a promise of its result,
+// which the event loop in run settles on the VM's goroutine, after calling
+// settled (if not nil) there. A panic in work ends the Run with an error.
+func (ex *execution) goAsync(name string, work func(context.Context) string, settled func()) goja.Value {
 	p, resolve, _ := ex.vm.NewPromise()
 	ex.inflight++
 	ex.wg.Add(1)
@@ -278,6 +349,9 @@ func (ex *execution) start(name string, work func(context.Context) string) goja.
 		}()
 		job := func() error {
 			ex.inflight--
+			if settled != nil {
+				settled()
+			}
 			if perr != nil {
 				ex.abort(perr)
 				return nil
@@ -300,8 +374,8 @@ func (ex *execution) abort(err error) {
 	ex.vm.Interrupt(err)
 }
 
-// convert turns an error from goja into the Run's error.
-func (ex *execution) convert(err error) error {
+// runError turns an error from goja into the Run's error.
+func (ex *execution) runError(err error) error {
 	if ex.fatal != nil {
 		return ex.fatal
 	}

@@ -7,7 +7,7 @@
 // globalThis: the host object stays in this closure.
 (function (host) {
   "use strict";
-  const hLog = host.log, hCall = host.call, hTimer = host.timer, hDone = host.done;
+  const hLog = host.log, hCall = host.call, hTimer = host.timer, hCancelTimer = host.cancelTimer, hDone = host.done;
 
   const define = (name, value) =>
     Object.defineProperty(globalThis, name, { value, writable: true, configurable: true, enumerable: false });
@@ -107,7 +107,7 @@
       throw new RangeError(name + ": ms must be a finite number of milliseconds, 0 or more, got " + fmt(ms));
     }
   };
-  define("sleep", async (ms) => { checkMs("sleep", ms); await hTimer(ms); });
+  define("sleep", async (ms) => { checkMs("sleep", ms); await hTimer(ms, 0); });
 
   let nextTimer = 1;
   const pending = new Set();
@@ -117,13 +117,13 @@
     if (!Number.isFinite(ms) || ms < 0) ms = 0;
     const id = nextTimer++;
     pending.add(id);
-    hTimer(ms).then(() => {
+    hTimer(ms, id).then(() => {
       if (!pending.delete(id)) return; // cleared
       try { fn(...args); } catch (e) { hLog("error", "Uncaught exception in a setTimeout callback: " + fmt(e)); }
     });
     return id;
   });
-  define("clearTimeout", (id) => { pending.delete(id); });
+  define("clearTimeout", (id) => { if (pending.delete(id)) hCancelTimer(id); });
 
   const clone = (v, seen) => {
     if (typeof v === "function" || typeof v === "symbol") {

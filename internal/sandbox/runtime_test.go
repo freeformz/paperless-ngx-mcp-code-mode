@@ -247,6 +247,17 @@ func TestRunStalledPromiseFailsAtOnce(t *testing.T) {
 	}
 }
 
+func TestRunClearedTimerDoesntKeepAStalledScriptAlive(t *testing.T) {
+	start := time.Now()
+	_, err := run(t, Config{}, "clearTimeout(setTimeout(() => {}, 60_000)); await new Promise(() => {})")
+	if !errors.Is(err, ErrStalled) {
+		t.Fatalf("Run() error = %v, want ErrStalled", err)
+	}
+	if d := time.Since(start); d > time.Second {
+		t.Errorf("took %s", d)
+	}
+}
+
 func TestRunConcurrentRunsAreCapped(t *testing.T) {
 	var cur, peak atomic.Int32
 	block := HostFunc{Path: "block", Call: func(context.Context, json.RawMessage) (json.RawMessage, error) {
@@ -479,6 +490,9 @@ return out;`, "[1,2]"},
 	}
 }
 
+// esbuild drops sourceMappingURL comments from the script today, and our
+// loader ignores the path anyway; this guards the whole pipeline: a bogus
+// map that was loaded would move the frames off script.ts.
 func TestRunIgnoresSourceMapsTheScriptNames(t *testing.T) {
 	bogus := filepath.Join(t.TempDir(), "evil.map")
 	if err := os.WriteFile(bogus, []byte(`{"version":3,"sources":["x"],"mappings":"AAAA"}`), 0o600); err != nil {
@@ -492,12 +506,24 @@ func TestRunIgnoresSourceMapsTheScriptNames(t *testing.T) {
 }
 
 func TestRunGlobalsGolden(t *testing.T) {
-	res := mustRun(t, Config{}, `
+	cfg := Config{ErrorClasses: []string{"ApiError"}, Funcs: []HostFunc{echo("api.documents_list")}}
+	res := mustRun(t, cfg, `
+// Every global, then the own properties of each global object and of its
+// prototype, so a new method on a built-in shows up too.
 const names = new Set<string>();
 for (let o: any = globalThis; o; o = Object.getPrototypeOf(o)) {
   for (const k of Object.getOwnPropertyNames(o)) names.add(k);
 }
-return [...names].sort();
+const out = new Set<string>(names);
+for (const g of names) {
+  let v: any;
+  try { v = (globalThis as any)[g]; } catch { continue; }
+  if (v === globalThis || v === null || (typeof v !== "object" && typeof v !== "function")) continue;
+  for (const k of Object.getOwnPropertyNames(v)) out.add(g + "." + k);
+  const p = v.prototype;
+  if (p && typeof p === "object") for (const k of Object.getOwnPropertyNames(p)) out.add(g + ".prototype." + k);
+}
+return [...out].sort();
 `)
 	var names []string
 	if err := json.Unmarshal(res.Result, &names); err != nil {
@@ -529,6 +555,9 @@ func TestNewRejectsBadConfig(t *testing.T) {
 		"path is a prefix": {Limits: limits, Funcs: []HostFunc{f("a"), f("a.b")}},
 		"class clash":      {Limits: limits, ErrorClasses: []string{"api"}, Funcs: []HostFunc{f("api.x")}},
 		"bad class":        {Limits: limits, ErrorClasses: []string{"Not Valid"}},
+		"built-in class":   {Limits: limits, ErrorClasses: []string{"Error"}},
+		"built-in global":  {Limits: limits, Funcs: []HostFunc{f("JSON.x")}},
+		"prelude global":   {Limits: limits, Funcs: []HostFunc{f("sleep")}},
 	}
 	for name, cfg := range cases {
 		t.Run(name, func(t *testing.T) {

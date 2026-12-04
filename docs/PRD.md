@@ -224,7 +224,8 @@ api.documents_partial_update(params: { id: number }, body: PatchedDocumentReques
 - There is no `fetch`, no network, no filesystem and no environment access in the sandbox.
 - The token never enters the sandbox.
 - A fresh goja VM is created for every call; no state persists between executions. At most 4 executes run at once; one waiting for a slot spends its own wall time waiting.
-- A script reaches only the ECMAScript built-ins, goja's `GoError`, and what the prelude defines. `testdata/golden/sandbox-globals.txt` lists every reachable global, and a test fails when the list changes.
+- A script reaches only the ECMAScript built-ins, goja's `GoError`, and what the prelude defines. `testdata/golden/sandbox-globals.txt` lists every reachable global with the members of each and of its prototype, and a test fails when the list changes. Host function paths and error classes can't reuse any of those names.
+- `clearTimeout` cancels the pending timer, so a cleared timer doesn't keep a stuck script waiting.
 - Source maps are only loaded by our own loader; goja's default follows `//# sourceMappingURL=` to the filesystem.
 
 **Pipeline** (`internal/sandbox`, #10):
@@ -258,7 +259,7 @@ api.documents_partial_update(params: { id: number }, body: PatchedDocumentReques
 - `result` is the return value serialized as JSON by the prelude: `undefined`, `NaN` and `Infinity` become `null`, a `BigInt` a decimal string, a `Map` an object, a `Set` an array, a `Date` its ISO string, an `Error` its name, message and fields, and a cycle `"[Circular]"`.
 - If the result is over the size cap, it is truncated in a way that keeps the JSON valid (`sandbox.Truncate`). It finds the largest level L at which keeping L items of every array (at least 1) and 16·L characters of every string, at every depth, fits. Cut arrays end with a `{"…": "N more items"}` marker and cut strings with `…`; objects keep every key. `hint` then says to filter or aggregate in code. If even one item per array and empty strings don't fit, the execute fails with that advice instead.
 - Logs keep the first lines that fit, then `… N more lines`. `warn` and `error` lines get a `[warn]` or `[error]` prefix; arguments are formatted like Node (strings as they are, the rest as JSON).
-- A script error returns its name, message and stack, mapped back to the user's own lines through esbuild's source map, with prelude frames dropped and at most 20 frames. A syntax error gives the line, column and line text.
+- A script error returns its name, message and stack, mapped back to the user's own lines through esbuild's source map, with prelude frames dropped and at most 20 frames. A syntax error that esbuild finds gives the line, column and line text; esbuild parses the code before goja does, so goja's own parser has nothing left to reject in practice, and its message is passed on as is.
 
 ### 5.5 Configuration
 

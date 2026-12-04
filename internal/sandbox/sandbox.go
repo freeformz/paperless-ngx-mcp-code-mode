@@ -145,14 +145,14 @@ func (e *ScriptError) Error() string {
 
 var identRE = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$]*$`)
 
-// reserved are the globals the prelude defines.
-var reserved = map[string]bool{
-	"console": true, "sleep": true, "setTimeout": true, "clearTimeout": true, "structuredClone": true,
-}
-
 // New returns a Runtime for cfg. It checks that the host function paths and
-// error class names are identifiers that don't clash.
+// error class names are identifiers that don't clash with each other or
+// with any global a script already has.
 func New(cfg Config) (Runtime, error) {
+	reserved, err := builtinGlobals()
+	if err != nil {
+		return nil, err
+	}
 	l := cfg.Limits
 	if l.Timeout <= 0 || l.MaxCalls <= 0 || l.ResultMaxBytes <= 0 || l.LogMaxBytes <= 0 {
 		return nil, fmt.Errorf("sandbox: every limit must be positive: %+v", l)
