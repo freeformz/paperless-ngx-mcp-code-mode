@@ -61,3 +61,17 @@ go test ./internal/spec -run TestName   # run a single test
 - Keep the MCP tool descriptions and server instructions small; the token budgets are in the PRD (section 6). Context cost is the main reason this project exists.
 - esbuild is only a test dependency (it checks that the generated `.d.ts` parses) until the sandbox uses it (#10).
 - Release tooling (goreleaser, MCPB) follows `../paperless-ngx-mcp`.
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues (`gh`), and are worked in Phase and Order from the GitHub project. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root, with `docs/PRD.md` as the source of truth. See `docs/agents/domain.md`.
