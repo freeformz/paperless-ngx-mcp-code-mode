@@ -105,6 +105,9 @@ func mcpCmd() *cobra.Command {
 			if out.StoreErr != nil {
 				log.Warn("cache write failed; the next start rebuilds", "err", out.StoreErr)
 			}
+			for _, id := range server.MissingFromAllowList(artifacts.Model) {
+				log.Warn("read-only allow-list names an operation the schema lacks", "operation", id)
+			}
 			log.Info("spec ready", "operations", len(artifacts.Model.Operations),
 				"schemas", len(artifacts.Model.Schemas), "dts_bytes", len(artifacts.DTS))
 
@@ -119,7 +122,7 @@ func mcpCmd() *cobra.Command {
 			srv, err := server.New(server.Options{
 				Artifacts: artifacts,
 				Version:   version,
-				Blocked:   server.ReadOnly(cfg.ReadOnly),
+				ReadOnly:  cfg.ReadOnly,
 				Search:    idx.Search,
 				Suggest:   idx.Suggest,
 			})

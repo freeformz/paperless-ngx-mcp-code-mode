@@ -51,7 +51,7 @@ An MCP client configuration, for example Claude Code's `.mcp.json`:
 
 - The server fetches the API schema from your instance at startup (`/api/schema/`). It builds an operation index and TypeScript types from it, and caches them on disk under the schema's hash, so a later start with the same schema skips that work.
 - The sandbox has no network, filesystem or environment access. Every API call goes through host functions that check it against the spec and add the auth token. Scripts never see the token.
-- With `PAPERLESS_MCP_READ_ONLY=true`, every write is blocked.
+- With `PAPERLESS_MCP_READ_ONLY=true`, every write is blocked, except three POSTs that only read: `documents_selection_data_create`, `storage_paths_test` and `bulk_download` ([PRD §5.4](docs/PRD.md)).
 
 ## Configuration
 

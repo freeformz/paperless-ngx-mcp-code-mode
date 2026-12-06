@@ -35,9 +35,10 @@ type Options struct {
 	Artifacts *spec.Artifacts
 	// Version is the server's version in the MCP handshake.
 	Version string
-	// Blocked reports whether execute refuses op, such as a write in
-	// read-only mode. Nil blocks nothing.
-	Blocked func(op spec.Operation) bool
+	// ReadOnly is PAPERLESS_MCP_READ_ONLY: search and describe mark the
+	// operations that ReadOnly(true) blocks, and describe says why an
+	// allow-listed POST isn't blocked.
+	ReadOnly bool
 	// Search returns the operationIds of up to limit operations matching
 	// query, best first. Required.
 	Search func(ctx context.Context, query string, limit int) ([]string, error)
@@ -47,9 +48,39 @@ type Options struct {
 	Suggest func(ctx context.Context, name string, limit int) ([]string, error)
 }
 
-// ReadOnly returns a Blocked func that blocks every write when on is true.
+// readOnlyAllowed are the POST operations that only read, so read-only mode
+// allows them, with the reason describe shows; checked against paperless-ngx
+// 3.5.1's views. PRD 5.4 lists them, and the POSTs considered and left out.
+var readOnlyAllowed = map[string]string{
+	"documents_selection_data_create": "it only counts tags, correspondents, document types, storage paths and custom fields across the selected documents.",
+	"storage_paths_test":              "it only renders a storage-path template against a document.",
+	"bulk_download":                   "it only builds a ZIP of the selected documents, in a temporary file that it deletes.",
+}
+
+// ReadOnly returns the func that says whether read-only mode refuses op:
+// when on is true, every write but the allow-listed POSTs that only read.
 func ReadOnly(on bool) func(spec.Operation) bool {
-	return func(op spec.Operation) bool { return on && op.IsWrite }
+	return func(op spec.Operation) bool {
+		_, allowed := readOnlyAllowed[op.ID]
+		return on && op.IsWrite && !allowed
+	}
+}
+
+// MissingFromAllowList returns the allow-listed operationIds that m lacks,
+// sorted, such as those a newer paperless renamed.
+func MissingFromAllowList(m *spec.Model) []string {
+	have := make(map[string]bool, len(m.Operations))
+	for _, op := range m.Operations {
+		have[op.ID] = true
+	}
+	var missing []string
+	for id := range readOnlyAllowed {
+		if !have[id] {
+			missing = append(missing, id)
+		}
+	}
+	slices.Sort(missing)
+	return missing
 }
 
 // New returns the MCP server.
@@ -198,7 +229,7 @@ func hitLine(opts Options, op spec.Operation) string {
 	if op.IsWrite {
 		line += " [write]"
 	}
-	if opts.Blocked != nil && opts.Blocked(op) {
+	if ReadOnly(opts.ReadOnly)(op) {
 		line += " [blocked]"
 	}
 	if op.Deprecated {
@@ -283,8 +314,10 @@ func notes(opts Options, op spec.Operation) string {
 	var lines []string
 	if op.IsWrite {
 		line := "Write: it changes data in paperless."
-		if opts.Blocked != nil && opts.Blocked(op) {
+		if ReadOnly(opts.ReadOnly)(op) {
 			line += " Blocked: PAPERLESS_MCP_READ_ONLY is on, so execute refuses it."
+		} else if reason, ok := readOnlyAllowed[op.ID]; ok && opts.ReadOnly {
+			line += " Allowed in read-only mode: " + reason
 		}
 		lines = append(lines, line)
 	}
