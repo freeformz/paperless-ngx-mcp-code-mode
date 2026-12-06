@@ -28,6 +28,11 @@ var goldenHashes = map[int]map[string]string{
 		goldenOperations: "7190292553cbad551b7dd27d5005c91fd158b70ec2061e9beecab821fbe418f3",
 		goldenDTS:        "5ddcd578c6fa6adcf81f7b039b4225360b8d4ee93b777c9dd041238959e9a85e",
 	},
+	// 3 sends fields comma-joined and declares api.paginate.
+	3: {
+		goldenOperations: "b191e6fd85b80f019a8a15bfe8bf2fc25638063146a264cde825a0b07d53ce76",
+		goldenDTS:        "ae53c460f0c96e661727df145de45fa8e902958a788bc1b326c61a629b7acb28",
+	},
 }
 
 func TestProcessorVersion(t *testing.T) {

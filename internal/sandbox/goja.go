@@ -65,8 +65,18 @@ var builtinGlobals = sync.OnceValues(func() (map[string]bool, error) {
 })
 
 type gojaRuntime struct {
-	cfg   Config
-	slots chan struct{}
+	cfg    Config
+	script *goja.Program // Config.Script, compiled
+	slots  chan struct{}
+}
+
+// compileScript compiles Config.Script.
+func compileScript(src string) (*goja.Program, error) {
+	prg, err := goja.Compile("host-script.js", src, false)
+	if err != nil {
+		return nil, fmt.Errorf("sandbox: compiling the host script: %w", err)
+	}
+	return prg, nil
 }
 
 func (r *gojaRuntime) Run(parent context.Context, code string) (res *Result, err error) {
@@ -93,6 +103,7 @@ func (r *gojaRuntime) Run(parent context.Context, code string) (res *Result, err
 	}
 	ex := &execution{
 		cfg:       r.cfg,
+		script:    r.script,
 		ctx:       ctx,
 		jobs:      make(chan func() error),
 		callSlots: make(chan struct{}, MaxInflightCalls),
@@ -136,6 +147,7 @@ func (r *gojaRuntime) Run(parent context.Context, code string) (res *Result, err
 // Run's goroutine, except the channels and wg.
 type execution struct {
 	cfg       Config
+	script    *goja.Program
 	ctx       context.Context
 	vm        *goja.Runtime
 	jobs      chan func() error
@@ -202,6 +214,14 @@ func (ex *execution) run(js string, sourceMap []byte) (string, error) {
 	if !ok {
 		return "", errors.New("sandbox: the prelude returned no run function")
 	}
+	if ex.script != nil {
+		if _, err := vm.RunProgram(ex.script); err != nil {
+			if ex.fatal != nil {
+				return "", ex.fatal
+			}
+			return "", fmt.Errorf("sandbox: running the host script: %w", err)
+		}
+	}
 
 	main, err := vm.RunProgram(prg)
 	if err != nil {
@@ -240,7 +260,7 @@ func (ex *execution) hostObject() (*goja.Object, error) {
 	for i, f := range ex.cfg.Funcs {
 		paths[i] = f.Path
 	}
-	return newHostObject(ex.vm, map[string]any{
+	fields := map[string]any{
 		"funcs":        paths,
 		"errorClasses": nonNil(ex.cfg.ErrorClasses),
 		"log":          func(level, msg string) { ex.logs.add(level, msg) },
@@ -248,7 +268,11 @@ func (ex *execution) hostObject() (*goja.Object, error) {
 		"call":         ex.call,
 		"timer":        ex.timer,
 		"cancelTimer":  ex.cancelTimer,
-	})
+	}
+	if ex.cfg.Missing != nil {
+		fields["missing"] = ex.cfg.Missing
+	}
+	return newHostObject(ex.vm, fields)
 }
 
 // newHostObject builds the object the prelude receives.

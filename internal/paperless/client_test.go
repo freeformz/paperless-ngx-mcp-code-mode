@@ -123,6 +123,20 @@ func TestNoProxyFromEnvironment(t *testing.T) {
 	}
 }
 
+func TestOriginURLDropsBasePath(t *testing.T) {
+	c := newClient(t, "https://host.example/paperless/", time.Second)
+	if got, want := c.OriginURL("/paperless/api/documents/"), "https://host.example/paperless/api/documents/"; got != want {
+		t.Errorf("OriginURL = %q, want %q", got, want)
+	}
+}
+
+func TestScrub(t *testing.T) {
+	c := newClient(t, "https://host.example", time.Second)
+	if got, want := c.Scrub("a "+testToken+" b"), "a [REDACTED] b"; got != want {
+		t.Errorf("Scrub = %q, want %q", got, want)
+	}
+}
+
 func TestURLKeepsBasePath(t *testing.T) {
 	c := newClient(t, "https://host.example/paperless/", time.Second)
 	if got, want := c.URL("/api/schema/"), "https://host.example/paperless/api/schema/"; got != want {

@@ -567,3 +567,52 @@ func TestNewRejectsBadConfig(t *testing.T) {
 		})
 	}
 }
+
+
+func TestRunScriptExtendsNamespacesBeforeTheUserCode(t *testing.T) {
+	cfg := Config{
+		Funcs:  []HostFunc{echo("api.get")},
+		Script: `api.twice = async (x) => [await api.get(x), await api.get(x)];`,
+	}
+	res := mustRun(t, cfg, `return await api.twice(1);`)
+	wantResult(t, res, "[[1],[1]]")
+	if res.Calls != 2 {
+		t.Errorf("Calls = %d, want 2", res.Calls)
+	}
+}
+
+func TestRunScriptErrorFailsTheRun(t *testing.T) {
+	if _, err := New(Config{Limits: limits, Script: "this is not javascript"}); err == nil {
+		t.Fatal("New() accepted a Script that doesn't compile")
+	}
+	_, err := run(t, Config{Script: `throw new Error("boom")`}, "return 1")
+	if err == nil || !strings.Contains(err.Error(), "boom") {
+		t.Fatalf("Run() error = %v, want the script's error", err)
+	}
+}
+
+func TestRunMissingNamespaceMember(t *testing.T) {
+	var asked []string
+	cfg := Config{
+		Funcs: []HostFunc{echo("api.get")},
+		Missing: func(path string) string {
+			asked = append(asked, path)
+			return path + " is not an operation; did you mean api.get?"
+		},
+	}
+	res := mustRun(t, cfg, `
+const out: any[] = [];
+try { api.gte({}); } catch (e) { out.push(e instanceof TypeError, e.message); }
+out.push(typeof (await api), JSON.stringify(api), "get" in api, Object.isFrozen(api), typeof api.toString);
+return out;
+`)
+	wantResult(t, res, `[true,"api.gte is not an operation; did you mean api.get?","object","{}",true,true,"function"]`)
+	if len(asked) != 1 || asked[0] != "api.gte" {
+		t.Errorf("Missing was asked about %q, want only api.gte", asked)
+	}
+}
+
+func TestRunWithoutMissingReadsUndefined(t *testing.T) {
+	res := mustRun(t, Config{Funcs: []HostFunc{echo("api.get")}}, `return [typeof api.gte, Object.isFrozen(api)];`)
+	wantResult(t, res, `["undefined",true]`)
+}

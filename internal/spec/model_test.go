@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/getkin/kin-openapi/openapi3"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files in testdata/golden")
@@ -176,6 +178,46 @@ func TestSchemaFixesStillNeeded(t *testing.T) {
 			p := doc.Components.Schemas[name].Properties[f.property]
 			if p["minLength"] == nil {
 				t.Errorf("the fixture's %s.%s no longer has the mistake; remove its schemaFix", name, f.property)
+			}
+		}
+	}
+
+	raw, err := openapi3.NewLoader().LoadFromData(fixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range paramFixes {
+		for _, id := range f.operations {
+			var found *openapi3.Parameter
+			for _, item := range raw.Paths.Map() {
+				for _, op := range item.Operations() {
+					if op.OperationID != id {
+						continue
+					}
+					for _, pr := range op.Parameters {
+						if pr.Value != nil && pr.Value.Name == f.param {
+							found = pr.Value
+						}
+					}
+				}
+			}
+			if found == nil || !f.broken(found) {
+				t.Errorf("the fixture's %s parameter %s no longer has the mistake; remove its paramFix", id, f.param)
+			}
+		}
+	}
+}
+
+// TestParamFixes checks the fixed fields parameter is comma-joined.
+func TestParamFixes(t *testing.T) {
+	m, _ := buildFixture(t)
+	for _, op := range m.Operations {
+		if op.ID != "documents_list" && op.ID != "documents_retrieve" {
+			continue
+		}
+		for _, p := range op.Params {
+			if p.Name == "fields" && (p.Explode == nil || *p.Explode || p.Style != "form") {
+				t.Errorf("%s fields = style %q explode %v, want form and false", op.ID, p.Style, p.Explode)
 			}
 		}
 	}

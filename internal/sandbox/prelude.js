@@ -8,6 +8,7 @@
 (function (host) {
   "use strict";
   const hLog = host.log, hCall = host.call, hTimer = host.timer, hCancelTimer = host.cancelTimer, hDone = host.done;
+  const hMissing = host.missing;
 
   const define = (name, value) =>
     Object.defineProperty(globalThis, name, { value, writable: true, configurable: true, enumerable: false });
@@ -83,12 +84,14 @@
     throw err;
   };
 
+  // namespaces are the top-level objects install creates, such as api.
+  const namespaces = [];
   const install = (path, f) => {
     const parts = path.split(".");
     let obj = globalThis;
     for (const p of parts.slice(0, -1)) {
       if (!Object.prototype.hasOwnProperty.call(obj, p)) {
-        if (obj === globalThis) define(p, {}); else obj[p] = {};
+        if (obj === globalThis) { define(p, {}); namespaces.push(p); } else obj[p] = {};
       }
       obj = obj[p];
     }
@@ -175,7 +178,26 @@
     ? { name: e.name, message: e.message, stack: String(e.stack ?? "") }
     : { name: "Uncaught", message: fmt(e), stack: "" });
 
+  // seal freezes each namespace once the host script has added to it, and,
+  // with host.missing, puts it behind a Proxy that throws a TypeError for a
+  // member it lacks. then is let through so that awaiting a namespace works,
+  // and toJSON so that serializing one does.
+  const passThrough = new Set(["then", "toJSON"]);
+  const seal = () => {
+    for (const name of namespaces) {
+      const ns = Object.freeze(globalThis[name]);
+      if (!hMissing) continue;
+      define(name, new Proxy(ns, {
+        get(t, k, r) {
+          if (typeof k === "string" && !(k in t) && !passThrough.has(k)) throw new TypeError(hMissing(name + "." + k));
+          return Reflect.get(t, k, r);
+        },
+      }));
+    }
+  };
+
   return (main) => {
+    seal();
     main().then(
       (v) => {
         let s;

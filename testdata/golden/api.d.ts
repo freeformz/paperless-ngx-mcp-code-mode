@@ -4802,6 +4802,38 @@ interface Api {
     /** A unique integer value identifying this workflow. */
     id: number;
   }, body: WorkflowRequest): Promise<Workflow>;
+
+  /**
+   * Yields every item of a paginated operation's results, fetching pages
+   * until next is null. page_size defaults to 100; each page is one API call.
+   * max stops after that many items.
+   */
+  paginate<K extends PaginatedOperation>(operationId: K, params?: Omit<NonNullable<Parameters<Api[K]>[0]>, "page">, opts?: { max?: number }): AsyncIterable<PageItem<K>>;
 }
+
+/** The operations api.paginate takes. */
+type PaginatedOperation =
+  | "correspondents_list"
+  | "custom_fields_list"
+  | "document_types_list"
+  | "documents_history_list"
+  | "documents_list"
+  | "groups_list"
+  | "mail_accounts_list"
+  | "mail_rules_list"
+  | "processed_mail_list"
+  | "saved_views_list"
+  | "share_link_bundles_list"
+  | "share_links_list"
+  | "storage_paths_list"
+  | "tags_list"
+  | "tasks_list"
+  | "users_list"
+  | "workflow_actions_list"
+  | "workflow_triggers_list"
+  | "workflows_list";
+
+/** The type of one item of a paginated operation's results. */
+type PageItem<K extends PaginatedOperation> = Awaited<ReturnType<Api[K]>> extends { results: (infer T)[] } ? T : never;
 
 declare const api: Api;

@@ -51,7 +51,8 @@ go test ./internal/spec -run TestName   # run a single test
   - `spec`: schema fetch, the normalized model (`Build`, on kin-openapi, with `fixes.go` for known schema mistakes), `.d.ts` generation the disk cache (#4–#7), and `internalDocstrings`, the Django docstrings dropped from descriptions (#9)
   - `server`: the MCP server, its instructions and its tools: `describe` (#8) and `search` (#9); `execute` is a placeholder until #13, which wires it to the sandbox. Tool failures are tool results (`isError`), never protocol errors
   - `search`: the in-memory bleve index over operations and schema names, behind the `search` tool and `describe`'s suggestions (#9)
-  - `sandbox`: the goja runtime (`Runtime`, the JS prelude in `prelude.js`, limits, `Truncate`) (#10) and the `api` binding (#11)
+  - `sandbox`: the goja runtime (`Runtime`, the JS prelude in `prelude.js`, limits, `Truncate`, the `Script` and `Missing` hooks) (#10)
+  - `binding`: the typed `api` object: one host function per operation, strict validation against the model, request building, the error classes, and `api.paginate` in `paginate.js` (#11)
   - `paperlesstest`: runs the pinned paperless-ngx image for tests (#3)
 
 ## Conventions
