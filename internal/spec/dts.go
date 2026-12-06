@@ -63,9 +63,47 @@ func DTS(m *Model) ([]byte, error) {
 		b.WriteString(indent(sig, "  "))
 		b.WriteString("\n")
 	}
-	b.WriteString("}\n\ndeclare const api: Api;\n")
+	paginated := m.PaginatedIDs()
+	if len(paginated) > 0 {
+		b.WriteString("\n" + paginateSig)
+	}
+	b.WriteString("}\n")
+	if len(paginated) > 0 {
+		b.WriteString("\n/** The operations api.paginate takes. */\ntype PaginatedOperation =\n")
+		for i, id := range paginated {
+			b.WriteString("  | " + strconv.Quote(id))
+			if i == len(paginated)-1 {
+				b.WriteString(";")
+			}
+			b.WriteString("\n")
+		}
+		b.WriteString(pageItem)
+	}
+	b.WriteString("\ndeclare const api: Api;\n")
 	return b.Bytes(), nil
 }
+
+// paginateSig declares api.paginate as a member of the Api interface.
+const paginateSig = `  /**
+   * Yields every item of a paginated operation's results, fetching pages
+   * until next is null. page_size defaults to 100; each page is one API call.
+   * max stops after that many items.
+   */
+  paginate<K extends PaginatedOperation>(operationId: K, ...args: PaginateArgs<K>): AsyncIterable<PageItem<K>>;
+`
+
+// pageItem declares the item type of a paginated operation, and paginate's
+// arguments after the operationId: params is required when the operation's
+// are, and page, if given, is the first page.
+const pageItem = `
+/** api.paginate's arguments after the operationId. */
+type PaginateArgs<K extends PaginatedOperation> = undefined extends Parameters<Api[K]>[0]
+  ? [params?: Parameters<Api[K]>[0], opts?: { max?: number }]
+  : [params: Parameters<Api[K]>[0], opts?: { max?: number }];
+
+/** The type of one item of a paginated operation's results. */
+type PageItem<K extends PaginatedOperation> = Awaited<ReturnType<Api[K]>> extends { results: (infer T)[] } ? T : never;
+`
 
 // Renderer renders parts of a Model as TypeScript. References to components
 // are inlined up to Depth levels deep and named beyond that, so a cycle ends

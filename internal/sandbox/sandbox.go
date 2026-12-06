@@ -75,6 +75,18 @@ type Config struct {
 	// ErrorClasses are defined as global subclasses of Error, so scripts can
 	// test caught errors with instanceof.
 	ErrorClasses []string
+	// Script, if set, is JavaScript run as a script after the host
+	// functions are installed and before the user's code, to add helpers
+	// written in JavaScript, such as api.paginate. It runs in sloppy mode
+	// at global scope, so it should wrap itself in a function. Its own
+	// failure fails the Run.
+	Script string
+	// Missing, if set, is asked for the message of the TypeError thrown
+	// when a script reads a member that a host function namespace (such as
+	// api) doesn't have; path is the whole name, such as "api.documnets".
+	// It is called on the VM's goroutine and must not block. Without it, a
+	// missing member reads as undefined.
+	Missing func(path string) string
 }
 
 // Result is what a Run returns, whether or not it fails.
@@ -184,5 +196,13 @@ func New(cfg Config) (Runtime, error) {
 			}
 		}
 	}
-	return &gojaRuntime{cfg: cfg, slots: make(chan struct{}, MaxConcurrentRuns)}, nil
+	rt := &gojaRuntime{cfg: cfg, slots: make(chan struct{}, MaxConcurrentRuns)}
+	if cfg.Script != "" {
+		prg, err := compileScript(cfg.Script)
+		if err != nil {
+			return nil, err
+		}
+		rt.script = prg
+	}
+	return rt, nil
 }

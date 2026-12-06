@@ -38,6 +38,35 @@ var schemaFixes = []schemaFix{
 	},
 }
 
+// A paramFix corrects a known mistake in how the schema declares a query
+// parameter of some operations. Like schemaFix, each one is reported
+// upstream, does nothing once the mistake is gone, and is checked by
+// TestSchemaFixesStillNeeded.
+type paramFix struct {
+	operations []string
+	param      string
+	broken     func(p *openapi3.Parameter) bool
+	fix        func(p *openapi3.Parameter)
+}
+
+var paramFixes = []paramFix{
+	{
+		// fields is declared many=True, which drf-spectacular renders as a
+		// form array with the default explode true (repeated keys), but the
+		// view reads query_params.get("fields"), the last value only, and
+		// splits it on commas. The fix sends one comma-joined value.
+		// Tracked in https://github.com/freeformz/paperless-ngx-mcp-code-mode/issues/34
+		// (paperless-ngx limits new issues to collaborators).
+		operations: []string{"documents_list", "documents_retrieve"},
+		param:      "fields",
+		broken:     func(p *openapi3.Parameter) bool { return p.Explode == nil || *p.Explode },
+		fix: func(p *openapi3.Parameter) {
+			explode := false
+			p.Style, p.Explode = openapi3.SerializationForm, &explode
+		},
+	},
+}
+
 // internalDocstrings are operation descriptions that are Django code
 // comments rather than documentation: drf-spectacular takes a view's
 // docstring as its operations' description, and these views' docstrings
@@ -60,12 +89,29 @@ func description(s string) string {
 	return s
 }
 
-// applyFixes applies each schemaFix whose mistake is in doc.
+// applyFixes applies each schemaFix and paramFix whose mistake is in doc.
 func applyFixes(doc *openapi3.T) {
 	for _, f := range schemaFixes {
 		for _, name := range f.schemas {
 			if p := property(doc, name, f.property); p != nil && f.broken(p) {
 				f.fix(p)
+			}
+		}
+	}
+	if doc.Paths == nil {
+		return
+	}
+	for _, item := range doc.Paths.Map() {
+		for _, op := range item.Operations() {
+			for _, f := range paramFixes {
+				if !slices.Contains(f.operations, op.OperationID) {
+					continue
+				}
+				for _, pr := range op.Parameters {
+					if p := pr.Value; p != nil && p.In == openapi3.ParameterInQuery && p.Name == f.param && f.broken(p) {
+						f.fix(p)
+					}
+				}
 			}
 		}
 	}

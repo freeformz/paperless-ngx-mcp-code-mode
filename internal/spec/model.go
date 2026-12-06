@@ -108,6 +108,17 @@ type Schema struct {
 	AllOf                []*Schema          `json:"allOf,omitempty"`
 }
 
+// PaginatedIDs returns the IDs of the paginated operations, in model order.
+func (m *Model) PaginatedIDs() []string {
+	var ids []string
+	for _, op := range m.Operations {
+		if op.IsPaginated {
+			ids = append(ids, op.ID)
+		}
+	}
+	return ids
+}
+
 // componentPrefix is how a reference to a component schema starts.
 const componentPrefix = "#/components/schemas/"
 

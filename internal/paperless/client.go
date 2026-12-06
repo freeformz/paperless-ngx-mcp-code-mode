@@ -79,6 +79,10 @@ func New(base config.BaseURL, token config.Token, timeout time.Duration) *Client
 // FORCE_SCRIPT_NAME prefix, so they must be joined onto the origin instead.
 func (c *Client) URL(path string) string { return c.base + path }
 
+// OriginURL joins path, a path from the schema, onto PAPERLESS_URL's origin.
+// Schema paths already carry any FORCE_SCRIPT_NAME prefix.
+func (c *Client) OriginURL(path string) string { return c.origin.String() + path }
+
 // Do sends req with the token and the pinned API version. With no Accept
 // header, req gets Accept; otherwise each of its media ranges without a
 // version parameter gets version=APIVersion. Do refuses, without sending
@@ -163,7 +167,7 @@ func (c *Client) Check(resp *http.Response) error {
 		if loc, err := resp.Location(); err == nil {
 			// A redirect can carry the token in its query, so scrub it like
 			// the body.
-			se.Location = c.scrub(loc.Redacted())
+			se.Location = c.Scrub(loc.Redacted())
 		}
 	}
 	return se
@@ -196,7 +200,7 @@ func (c *Client) statusBody(body []byte, truncated bool) string {
 		text = strings.Join(strings.Fields(text), " ")
 	}
 	// Remove the token before cutting, so the cut can't split one.
-	text = c.scrub(text)
+	text = c.Scrub(text)
 	if truncated {
 		// The read limit may have split a token, leaving its start at the
 		// end, where scrub can't recognise it.
@@ -219,8 +223,8 @@ func (c *Client) trimTokenStart(s string) string {
 	return s
 }
 
-// scrub replaces the token in s.
-func (c *Client) scrub(s string) string {
+// Scrub replaces the token in s with [REDACTED].
+func (c *Client) Scrub(s string) string {
 	if c.token == "" {
 		return s
 	}

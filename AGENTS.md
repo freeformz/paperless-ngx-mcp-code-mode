@@ -7,7 +7,7 @@ This is a "code mode" MCP server for Paperless-ngx, written in Go. It has three 
 - `docs/PRD.md` holds the design, the decisions and the phased plan. Read it before starting any work.
 - If a change alters behaviour, configuration or tool contracts, update `docs/PRD.md` and `README.md` in the same change.
 - Work items are tracked in the GitHub project "paperless-ngx-mcp-code-mode" (owner `freeformz`). Each item has a **Phase** field matching the PRD phases, and items are worked in **Order**.
-- **Schema mismatches go upstream.** When the paperless-ngx OpenAPI schema disagrees with how the API actually behaves, open an issue (and a PR if the fix is clear) on paperless-ngx/paperless-ngx, after checking against `dev` and searching for duplicates. Every workaround in this repo must link to that upstream issue or PR. See PRD section 5.7.
+- **Schema mismatches go upstream.** When the paperless-ngx OpenAPI schema disagrees with how the API actually behaves, open an issue (and a PR if the fix is clear) on paperless-ngx/paperless-ngx, after checking against `dev` and searching for duplicates. Every workaround in this repo must link to that upstream issue or PR. paperless-ngx limits new issues to collaborators, so when filing isn't possible, draft the report in a tracking issue here and link that until an upstream one exists. See PRD section 5.7.
 
 ## Key design constraints
 
@@ -51,7 +51,8 @@ go test ./internal/spec -run TestName   # run a single test
   - `spec`: schema fetch, the normalized model (`Build`, on kin-openapi, with `fixes.go` for known schema mistakes), `.d.ts` generation the disk cache (#4–#7), and `internalDocstrings`, the Django docstrings dropped from descriptions (#9)
   - `server`: the MCP server, its instructions and its tools: `describe` (#8) and `search` (#9); `execute` is a placeholder until #13, which wires it to the sandbox. Tool failures are tool results (`isError`), never protocol errors
   - `search`: the in-memory bleve index over operations and schema names, behind the `search` tool and `describe`'s suggestions (#9)
-  - `sandbox`: the goja runtime (`Runtime`, the JS prelude in `prelude.js`, limits, `Truncate`) (#10) and the `api` binding (#11)
+  - `sandbox`: the goja runtime (`Runtime`, the JS prelude in `prelude.js`, limits, `Truncate`, the `Script` and `Missing` hooks) (#10)
+  - `binding`: the typed `api` object: one host function per operation, strict validation against the model, request building, the error classes, and `api.paginate` in `paginate.js` (#11)
   - `paperlesstest`: runs the pinned paperless-ngx image for tests (#3)
 
 ## Conventions

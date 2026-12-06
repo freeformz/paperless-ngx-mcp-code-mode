@@ -1998,6 +1998,8 @@
         {
           "name": "fields",
           "in": "query",
+          "style": "form",
+          "explode": false,
           "schema": {
             "type": "array",
             "items": {
@@ -2912,6 +2914,8 @@
         {
           "name": "fields",
           "in": "query",
+          "style": "form",
+          "explode": false,
           "schema": {
             "type": "array",
             "items": {

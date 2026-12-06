@@ -141,13 +141,13 @@ Input: `{ code: string }`. The code is the body of an async function: top-level 
 **Globals in the execute profile:**
 
 - `api.<operationId>(params?, body?)`: see 5.4.1 for the full call shape.
-- `api.paginate(operationId, params?, {max?})` is an async iterator over all items across pages, with `max` as a safety cap.
+- `api.paginate(operationId, params?, {max?})` is an async iterator over the items of every page. It sets `page_size: 100` unless `params` gives one (a `null` or `undefined` one counts as none), starts at `params.page` or 1, increments `page` until `next` is null, and counts one call per page. Overlapping `next()` calls run one after another. `max` stops after that many items; there is no default, since the call limit already bounds it. Invalid arguments, such as a non-paginated operation, throw a `ValidationError` (with suggestions) on the first `next()`, and count as a call like any other rejected one. `params` is required where the operation's are. It is written in JavaScript (`internal/binding/paginate.js`), run as the sandbox's `Config.Script`, and declared generically in the `.d.ts`.
 - `api.request(method, path, params?, body?)`: **not in v1.** It is kept as an option if the typed functions turn out to be insufficient.
 - `console.log/info/debug/warn/error` output is captured.
 - `sleep(ms)` is bounded by the wall-time limit. It is useful for polling `tasks`. A negative, NaN or infinite `ms` throws `RangeError`.
 - Shims for what goja lacks: `setTimeout`/`clearTimeout`, `structuredClone` (with Map, Set, Date and cycles), and an en-US `Number.prototype.toLocaleString` (goja's throws for a locale argument). `Intl`, `URL`, `TextEncoder` and `crypto` wait until the evaluation (#16) shows a need.
 
-**Binary:**
+**Binary:** until #14, operations with a binary response or a multipart-only body, and any non-null value for a `format: binary` body field (such as `app_logo`), throw `NotSupportedError` (`operationId`, `reason`) without sending anything; a 2xx response that isn't JSON does too. #14 replaces that with:
 - Operations with `isBinaryResponse` save the response body to `PAPERLESS_MCP_DOWNLOAD_DIR` (default: a temporary directory that is removed on shutdown). They return `{path, contentType, bytes, filename}`.
 - Multipart operations take binary fields as local paths, for example `api.documents_post_document_create({}, {document: "/path/to/file.pdf", title: "…"})`. The host opens the file and streams it.
 - An upload path must resolve, after cleaning and following symlinks, to a location inside one of the roots in `PAPERLESS_MCP_UPLOAD_DIRS`. Any other path is rejected. If the variable is unset, uploads are disabled. The download directory is **not** an allowed upload root.
@@ -158,15 +158,22 @@ Every operation is called as `api.<operationId>(params?, body?)` and returns a P
 
 - **`params`** holds the path and query parameters, merged into one flat object and named exactly as in the spec. Parameter names are used as they are, so `tags__id__all` is written `tags__id__all`, not camelCased. No key in this object is reserved. This matters because paperless has real query parameters named `query`, `fields` and `ordering`, which an envelope such as `{query: {...}}` would clash with.
 - **`body`** is the request body. It is only accepted by operations that have one; passing it to any other operation is an error.
-- **Path versus query:** the host checks the spec to see whether each key is a path or a query parameter. It substitutes path parameters into the URL and serializes query parameters following the spec's `style` and `explode`. Arrays used with `__in`, `__all` and `__none` filters are joined with commas.
+- **Path versus query:** the host checks the spec to see whether each key is a path or a query parameter. It substitutes path parameters into the URL with `url.PathEscape`, on PAPERLESS_URL's origin (schema paths already carry any `FORCE_SCRIPT_NAME`), and serializes query parameters following the spec's `style` and `explode`: arrays with `explode: false` (the `__in`, `__all` and `__none` filters) are joined with commas, and arrays with `explode: true` (the task filters) repeat the key. `fields` is declared with repeated keys but read as one comma-joined value, so `internal/spec/fixes.go` makes it comma-joined (see 5.7). Booleans are sent as `true`/`false`, and dates as the strings the script passes. A `null` parameter is left out, like an undefined one.
+- **Bodies** are sent as `application/json` to every operation that accepts it.
 - **Same name in path and query:** drf-spectacular sometimes emits a parameter with the same name in both. For example, `documents_notes_list` has `id` as both a path and a query parameter. When this happens, the path parameter wins and the query duplicate is dropped at normalization time, with a warning logged.
-- **Validation before sending:** the host rejects missing required parameters, unknown keys (with a "did you mean" suggestion), wrong primitive types and values outside an enum. No request is sent when validation fails.
+- **Validation before sending** (`internal/binding`): parameters and the body are checked recursively against the model for unknown keys, missing required fields, types, enums and `null` where it isn't allowed; `oneOf`/`anyOf` pass if any branch does. Types are strict, with no coercion: `"42"` is not an integer, and every item of an integer array is checked. That matters because paperless's `ObjectFilter` ignores a whole `tags__id__all` (and similar) filter with a non-integer in it, so a typo would otherwise match every document (see 5.7). Formats, patterns, lengths and ranges are left to paperless. A body passed to an operation without one is an error, as is a missing required body. No request is sent when validation fails.
+- **Did you mean:** suggestions are up to 3 names within 2 edits, closest first (only for names of 3 letters or more), or, when none is, names sharing a prefix of 4 letters or more. Reading an operation `api` doesn't have throws a `TypeError` with suggestions (`api.documnets_list is not an operation; did you mean api.documents_list?`): `api` is a frozen `Proxy`, whose message comes from the sandbox's synchronous `Config.Missing` hook. `then` and `toJSON` are let through, so awaiting or serializing `api` works.
 - **Return values:**
   - JSON responses are returned parsed.
   - Paginated list operations return paperless's envelope `{count, next, previous, results}` unchanged.
-  - Binary responses return `{path, contentType, bytes, filename}`.
-  - `204 No Content` returns `null`.
-- **Errors:** a non-2xx response throws an `ApiError` carrying `status`, `operationId` and the parsed response `body`. A validation failure throws a `ValidationError`. A write in read-only mode throws a `ReadOnlyError`. Scripts can `try/catch` any of these.
+  - Binary responses return `{path, contentType, bytes, filename}` (from #14).
+  - `204 No Content` and an empty 200 return `null`.
+  - Responses aren't checked against their schemas: one that disagrees with the spec isn't something the script can fix.
+- **Errors** (scripts can `try/catch` any of these, and test them with `instanceof`):
+  - A non-2xx response throws an `ApiError` with `status`, `operationId`, `method`, `path` and `body` (parsed if JSON, else text cut to 4KiB), and a message such as `documents_retrieve: 404 Not Found: {"detail":"…"}`. A failure to get a response at all (connection refused, timeout, DNS) is an `ApiError` with `status: 0`. Nothing is retried. The token is removed from every message and body.
+  - A validation failure throws one `ValidationError` with `operationId` and `problems`, each `{path, message, suggestions?}`, such as `{path: "params.tags__id__all[1]", message: "must be an integer, got the string \"x\""}`.
+  - A write in read-only mode throws a `ReadOnlyError` with `operationId`.
+  - What needs #14 throws a `NotSupportedError` with `operationId` and `reason`.
 
 The examples below use real operationIds from the paperless-ngx 3.5 schema.
 
@@ -176,7 +183,7 @@ const page = await api.documents_list({ title__icontains: "invoice", tags__id__a
 // page => { count: 112, next: "...", previous: null, results: [ {id, title, ...}, ... ] }
 
 // Path parameter plus query parameter: GET /api/documents/42/?fields=id,title,tags
-const doc = await api.documents_retrieve({ id: 42, fields: "id,title,tags" });
+const doc = await api.documents_retrieve({ id: 42, fields: ["id", "title", "tags"] });
 
 // Path parameter plus body: PATCH /api/documents/42/
 await api.documents_partial_update({ id: 42 }, { title: "ACME invoice 2025-03", tags: [3, 7, 9] });
@@ -208,7 +215,7 @@ try {
   else throw e;
 }
 await api.documents_list({ titel__icontains: "x" });
-// throws ValidationError: unknown parameter "titel__icontains" for documents_list (did you mean "title__icontains"?)
+// throws ValidationError: documents_list: params.titel__icontains unknown parameter (did you mean title__icontains?)
 
 return { untagged: untagged.length, downloaded: file.path, taskId };
 ```
@@ -233,9 +240,10 @@ api.documents_partial_update(params: { id: number }, body: PatchedDocumentReques
 - A JavaScript prelude defines `console`, `sleep`, the shims, the error classes and the host functions, and keeps the host object in a closure the script can't reach.
 - Host functions return promises. Each call runs on a goroutine and is settled on the VM's goroutine by a small event loop of our own (goja_nodejs's installs a filesystem `require`). At most 4 calls are in flight per execute, so `Promise.all` over many items can't flood paperless. Arguments and results cross as JSON strings, so no engine values reach Go.
 - An error from a host call is rethrown with the stack of the call site, captured before the `await`.
+- `Config.Script` is JavaScript run after the host functions are installed and before the user's code, for helpers written in JavaScript such as `api.paginate`. The namespaces (`api`) are then frozen, and, with `Config.Missing`, put behind a `Proxy` that throws a `TypeError` for a member they lack.
 
 **Read-only mode:**
-- With `PAPERLESS_MCP_READ_ONLY=true`, calling any `isWrite` operation throws `ReadOnlyError` before any request is sent.
+- With `PAPERLESS_MCP_READ_ONLY=true`, calling any `isWrite` operation throws `ReadOnlyError` before any request is sent. The binding takes `server.ReadOnly`'s `Blocked` func, so `describe` and `execute` agree.
 - Some read operations are POSTs, such as search or "selection data" endpoints. These are allow-listed explicitly by operationId, and the list is documented.
 
 **Limits:**
@@ -248,6 +256,7 @@ api.documents_partial_update(params: { id: number }, body: PatchedDocumentReques
 | Result size | `PAPERLESS_MCP_EXEC_RESULT_MAX_BYTES` | `24KiB`, roughly 6k tokens; at least `8KiB` |
 | Log size | `PAPERLESS_MCP_EXEC_LOG_MAX_BYTES` | `8KiB`; at least `8KiB` |
 
+- Every `api.*` call counts against the call limit, including those rejected by validation or read-only mode; `api.paginate` counts one per page.
 - If a limit is breached, execution stops and the tool returns a structured error, along with any logs captured so far.
 - The wall time is one deadline over the whole execute. It interrupts running JavaScript, cancels in-flight host calls and `sleep`, and the runtime waits for every goroutine before returning. The timeout and the call limit are recorded in Go and checked before the script's own outcome, so a script can't catch them, not even with `finally { return }`.
 - A script waiting on a promise that nothing can settle (no host call or timer in flight) fails at once.
@@ -307,11 +316,14 @@ The live schema is the source of truth. Wherever the schema disagrees with how p
 - Before filing, reproduce the mismatch against the current `dev` branch, and search for existing issues.
 - Any workaround in the curated overlay, or any special case in the code, must have a comment linking the upstream issue or PR. That way it can be removed once the fix ships and the schema hash changes.
 - Each mismatch is tracked in this repo's project with the **Upstream** phase.
+- paperless-ngx limits new issues to collaborators. When filing isn't possible, the report is drafted in a tracking issue here, written to their bug template, and the workaround links that issue until an upstream one exists.
 
 Known so far, from the 3.5 schema:
 - `documents_download_retrieve`, `documents_preview_retrieve` and `documents_thumb_retrieve` declare an `application/json` 2xx response, although they return file bytes. Their schema is `{type: string, format: binary}`, so `isBinaryResponse` is still right without a workaround.
 - The `documents_notes_*` operations declare `id` as both a path parameter and a query parameter.
 - Several views' docstrings describe their implementation, not the operation, and drf-spectacular publishes them as the description of every operation of the view: "Mixin to add document count to queryset…" (28 operations), "Pass a user object to serializer" (22), "Prefetch Django-Guardian permissions…" (13) and "Build a children map once…" (`tags_list`). `internalDocstrings` in `internal/spec/fixes.go` drops them at `Build`, so they neither show in `describe` nor skew search; `TestDocFixesStillNeeded` fails once the fixture lacks one. Upstream: [paperless-ngx#14973](https://github.com/paperless-ngx/paperless-ngx/issues/14973).
+- `fields` on `documents_list` and `documents_retrieve` is declared as an array with the default `explode: true` (repeated keys), but the view reads one comma-joined value: `?fields=id&fields=title` returns only `title`. `internal/spec/fixes.go` sets `explode: false`; `TestSchemaFixesStillNeeded` fails once the fixture is fixed. Tracked in [#34](https://github.com/freeformz/paperless-ngx-mcp-code-mode/issues/34), to file upstream.
+- Not a schema mismatch, but reported the same way: `tags__id__all`, `tags__id__in` and `tags__id__none` (paperless's `ObjectFilter`) ignore a value list with a non-integer in it and return every document, where the other id filters return 400. The binding's strict integer checks stop this before sending. Tracked in [#35](https://github.com/freeformz/paperless-ngx-mcp-code-mode/issues/35), to file upstream.
 - `MailRuleRequest.action_parameter` and `PatchedMailRuleRequest.action_parameter` have `minLength: 1` and `default: ""`, which makes the document invalid. The serializer lacks `allow_blank=True`, so the API rejects `""` although it returns `""` for a rule created without the field (reproduced on `dev`). `internal/spec/fixes.go` drops the `minLength`. Upstream: [paperless-ngx#14961](https://github.com/paperless-ngx/paperless-ngx/issues/14961).
 
 ## 6. Non-functional requirements

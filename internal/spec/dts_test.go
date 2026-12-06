@@ -337,3 +337,25 @@ func checkNamed(t *testing.T, what string, known map[string]bool, text string, n
 		t.Errorf("%s: names %v, the text refers to %v", what, slices.Sorted(maps.Keys(got)), slices.Sorted(maps.Keys(want)))
 	}
 }
+
+func TestDTSDeclaresPaginate(t *testing.T) {
+	m, _ := buildFixture(t)
+	out, err := DTS(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(out)
+	for _, want := range []string{
+		"\n  paginate<K extends PaginatedOperation>(operationId: K, ...args: PaginateArgs<K>)",
+		"): AsyncIterable<PageItem<K>>;\n",
+		"type PaginatedOperation =\n  | \"correspondents_list\"\n",
+		"\n  | \"documents_list\"\n",
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("the declarations lack %q", want)
+		}
+	}
+	if strings.Contains(s, "| \"documents_retrieve\"") {
+		t.Error("PaginatedOperation lists documents_retrieve, which isn't paginated")
+	}
+}
