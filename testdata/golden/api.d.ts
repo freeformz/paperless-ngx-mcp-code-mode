@@ -4808,7 +4808,7 @@ interface Api {
    * until next is null. page_size defaults to 100; each page is one API call.
    * max stops after that many items.
    */
-  paginate<K extends PaginatedOperation>(operationId: K, params?: Omit<NonNullable<Parameters<Api[K]>[0]>, "page">, opts?: { max?: number }): AsyncIterable<PageItem<K>>;
+  paginate<K extends PaginatedOperation>(operationId: K, ...args: PaginateArgs<K>): AsyncIterable<PageItem<K>>;
 }
 
 /** The operations api.paginate takes. */
@@ -4832,6 +4832,11 @@ type PaginatedOperation =
   | "workflow_actions_list"
   | "workflow_triggers_list"
   | "workflows_list";
+
+/** api.paginate's arguments after the operationId. */
+type PaginateArgs<K extends PaginatedOperation> = undefined extends Parameters<Api[K]>[0]
+  ? [params?: Parameters<Api[K]>[0], opts?: { max?: number }]
+  : [params: Parameters<Api[K]>[0], opts?: { max?: number }];
 
 /** The type of one item of a paginated operation's results. */
 type PageItem<K extends PaginatedOperation> = Awaited<ReturnType<Api[K]>> extends { results: (infer T)[] } ? T : never;

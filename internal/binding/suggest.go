@@ -8,9 +8,13 @@ import (
 // maxSuggestions is how many names a suggestion lists.
 const maxSuggestions = 3
 
+// minEditLen is the shortest name suggest matches by edit distance.
+const minEditLen = 3
+
 // suggest returns the candidates that name may be a typo of: those within 2
 // edits of it, closest first, or, when there are none, those sharing a
-// prefix of 4 letters or more with it, longest first.
+// prefix of 4 letters or more with it, longest first. A name shorter than
+// minEditLen gets no edit matches: 2 edits turn x into id.
 func suggest(name string, candidates []string) []string {
 	type match struct {
 		s            string
@@ -22,7 +26,7 @@ func suggest(name string, candidates []string) []string {
 			continue
 		}
 		d, p := distance(name, c), prefix(name, c)
-		if d <= 2 || p >= 4 {
+		if (d <= 2 && len(name) >= minEditLen) || p >= 4 {
 			ms = append(ms, match{c, d, p})
 		}
 	}

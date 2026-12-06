@@ -346,7 +346,7 @@ func TestDTSDeclaresPaginate(t *testing.T) {
 	}
 	s := string(out)
 	for _, want := range []string{
-		"\n  paginate<K extends PaginatedOperation>(operationId: K, ",
+		"\n  paginate<K extends PaginatedOperation>(operationId: K, ...args: PaginateArgs<K>)",
 		"): AsyncIterable<PageItem<K>>;\n",
 		"type PaginatedOperation =\n  | \"correspondents_list\"\n",
 		"\n  | \"documents_list\"\n",

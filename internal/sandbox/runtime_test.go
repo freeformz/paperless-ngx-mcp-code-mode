@@ -568,7 +568,6 @@ func TestNewRejectsBadConfig(t *testing.T) {
 	}
 }
 
-
 func TestRunScriptExtendsNamespacesBeforeTheUserCode(t *testing.T) {
 	cfg := Config{
 		Funcs:  []HostFunc{echo("api.get")},

@@ -63,12 +63,7 @@ func DTS(m *Model) ([]byte, error) {
 		b.WriteString(indent(sig, "  "))
 		b.WriteString("\n")
 	}
-	var paginated []string
-	for _, op := range m.Operations {
-		if op.IsPaginated {
-			paginated = append(paginated, op.ID)
-		}
-	}
+	paginated := m.PaginatedIDs()
 	if len(paginated) > 0 {
 		b.WriteString("\n" + paginateSig)
 	}
@@ -94,11 +89,18 @@ const paginateSig = `  /**
    * until next is null. page_size defaults to 100; each page is one API call.
    * max stops after that many items.
    */
-  paginate<K extends PaginatedOperation>(operationId: K, params?: Omit<NonNullable<Parameters<Api[K]>[0]>, "page">, opts?: { max?: number }): AsyncIterable<PageItem<K>>;
+  paginate<K extends PaginatedOperation>(operationId: K, ...args: PaginateArgs<K>): AsyncIterable<PageItem<K>>;
 `
 
-// pageItem declares the item type of a paginated operation.
+// pageItem declares the item type of a paginated operation, and paginate's
+// arguments after the operationId: params is required when the operation's
+// are, and page, if given, is the first page.
 const pageItem = `
+/** api.paginate's arguments after the operationId. */
+type PaginateArgs<K extends PaginatedOperation> = undefined extends Parameters<Api[K]>[0]
+  ? [params?: Parameters<Api[K]>[0], opts?: { max?: number }]
+  : [params: Parameters<Api[K]>[0], opts?: { max?: number }];
+
 /** The type of one item of a paginated operation's results. */
 type PageItem<K extends PaginatedOperation> = Awaited<ReturnType<Api[K]>> extends { results: (infer T)[] } ? T : never;
 `

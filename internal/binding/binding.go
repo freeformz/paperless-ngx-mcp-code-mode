@@ -15,6 +15,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -39,8 +40,8 @@ const (
 	// messageBodyLimit is how much of the error body ApiError's message
 	// quotes; the whole body is in its body field.
 	messageBodyLimit = 300
-	// until14 ends the message of a NotSupportedError.
-	until14 = "uploads and binary responses arrive with issue #14"
+	// pendingIssue14 ends the message of a NotSupportedError.
+	pendingIssue14 = "uploads and binary responses arrive with issue #14"
 )
 
 //go:embed paginate.js
@@ -58,12 +59,14 @@ type Options struct {
 
 // Binding turns the operation model into the sandbox's host functions.
 type Binding struct {
-	client  *paperless.Client
-	opts    Options
-	ops     map[string]*spec.Operation
-	ids     []string // every operationId, in model order
-	schemas map[string]*spec.Schema
-	script  string
+	client *paperless.Client
+	opts   Options
+	ops    map[string]*spec.Operation
+	ids    []string // every operationId, in model order
+	// paginated are the operationIds api.paginate takes.
+	paginated []string
+	schemas   map[string]*spec.Schema
+	script    string
 }
 
 // New returns the binding for m, sending requests through c.
@@ -72,16 +75,13 @@ func New(m *spec.Model, c *paperless.Client, opts Options) (*Binding, error) {
 		return nil, fmt.Errorf("binding: a model and a client are required")
 	}
 	b := &Binding{client: c, opts: opts, ops: map[string]*spec.Operation{}, schemas: m.Schemas}
-	var paginated []string
 	for i := range m.Operations {
 		op := &m.Operations[i]
 		b.ops[op.ID] = op
 		b.ids = append(b.ids, op.ID)
-		if op.IsPaginated {
-			paginated = append(paginated, op.ID)
-		}
 	}
-	list, err := json.Marshal(paginated)
+	b.paginated = m.PaginatedIDs()
+	list, err := json.Marshal(b.paginated)
 	if err != nil {
 		return nil, fmt.Errorf("binding: %w", err)
 	}
@@ -105,6 +105,10 @@ func (b *Binding) Config(limits sandbox.Limits) sandbox.Config {
 			},
 		})
 	}
+	// api.paginate's JavaScript replaces this function, keeping it to report
+	// invalid arguments, so that they count as a call like any other
+	// rejected one, with suggestions worked out here.
+	funcs = append(funcs, sandbox.HostFunc{Path: "api.paginate", Counted: true, Call: b.paginateProblems})
 	return sandbox.Config{
 		Limits:       limits,
 		Funcs:        funcs,
@@ -112,6 +116,50 @@ func (b *Binding) Config(limits sandbox.Limits) sandbox.Config {
 		Script:       b.script,
 		Missing:      b.missing,
 	}
+}
+
+// paginateProblems is the ValidationError for api.paginate's arguments,
+// (operationId, params?, opts?), which paginate.js found invalid.
+func (b *Binding) paginateProblems(_ context.Context, args json.RawMessage) (json.RawMessage, error) {
+	c := &checker{schemas: b.schemas}
+	v, err := decode(args)
+	if err != nil {
+		return nil, err
+	}
+	list, _ := v.([]any)
+	get := func(i int) any {
+		if i < len(list) {
+			return list[i]
+		}
+		return nil
+	}
+	if id, ok := get(0).(string); !ok || !slices.Contains(b.paginated, id) {
+		msg := "must be a paginated operation, got " + describe(get(0))
+		var sugg []string
+		if ok {
+			sugg = suggest(id, b.paginated)
+		}
+		if len(sugg) == 0 {
+			msg += "; they are the *_list operations: " + strings.Join(b.paginated, ", ")
+		}
+		c.add("operationId", msg, sugg)
+	}
+	if p := get(1); p != nil {
+		if _, ok := p.(map[string]any); !ok {
+			c.add("params", "must be an object, got "+describe(p), nil)
+		}
+	}
+	if o, ok := get(2).(map[string]any); ok && o["max"] != nil {
+		if n, ok := o["max"].(json.Number); !ok || !isInteger(n) || strings.HasPrefix(n.String(), "-") {
+			c.add("opts.max", "must be an integer, 0 or more, got "+describe(o["max"]), nil)
+		}
+	} else if get(2) != nil && !ok {
+		c.add("opts", "must be an object, got "+describe(get(2)), nil)
+	}
+	if len(c.problems) == 0 {
+		c.add("arguments", "are invalid", nil)
+	}
+	return nil, c.err(&spec.Operation{ID: "paginate"})
 }
 
 // missing is the message for a script reading api.<name> that doesn't exist.
@@ -124,7 +172,7 @@ func (b *Binding) missing(path string) string {
 	for i := range s {
 		s[i] = "api." + s[i]
 	}
-	return path + " is not an operation; did you mean " + orList(s, "") + "?"
+	return path + " is not an operation; did you mean " + orList(s) + "?"
 }
 
 // call runs one api call: it checks it, sends it and returns the response's
@@ -157,7 +205,7 @@ func (b *Binding) call(ctx context.Context, op *spec.Operation, args json.RawMes
 		return json.RawMessage("null"), nil
 	}
 	if ct := resp.Header.Get("Content-Type"); !isJSON(ct) {
-		return nil, notSupported(op, fmt.Sprintf("%s returned %s, not JSON; %s", op.ID, ct, until14))
+		return nil, notSupported(op, fmt.Sprintf("%s returned %s, not JSON; %s", op.ID, ct, pendingIssue14))
 	}
 	if !json.Valid(data) {
 		return nil, b.apiError(op, req, resp.StatusCode, "the response is not valid JSON", nil)
@@ -219,10 +267,10 @@ func notSupported(op *spec.Operation, reason string) error {
 // prepare checks a call's arguments against op and builds its request.
 func (b *Binding) prepare(ctx context.Context, op *spec.Operation, args json.RawMessage) (*http.Request, error) {
 	if op.IsBinaryResponse {
-		return nil, notSupported(op, op.ID+" returns a file; "+until14)
+		return nil, notSupported(op, op.ID+" returns a file; "+pendingIssue14)
 	}
 	if op.Body != nil && !acceptsJSON(op.Body.ContentTypes) {
-		return nil, notSupported(op, op.ID+" takes a multipart upload; "+until14)
+		return nil, notSupported(op, op.ID+" takes a multipart upload; "+pendingIssue14)
 	}
 
 	c := &checker{schemas: b.schemas}
@@ -269,7 +317,7 @@ func (b *Binding) prepare(ctx context.Context, op *spec.Operation, args json.Raw
 		return nil, c.err(op)
 	}
 	if len(c.binary) > 0 {
-		return nil, notSupported(op, fmt.Sprintf("%s: %s is a file upload; %s", op.ID, c.binary[0], until14))
+		return nil, notSupported(op, fmt.Sprintf("%s: %s is a file upload; %s", op.ID, c.binary[0], pendingIssue14))
 	}
 
 	path, query := op.Path, url.Values{}

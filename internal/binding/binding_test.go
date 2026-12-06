@@ -191,6 +191,10 @@ func TestPrepareValidates(t *testing.T) {
 			want: []Problem{{Path: "params.tags__id__in[0]", Message: "must be an integer, got the number 1.5"}},
 		},
 		{
+			name: "an integer written with an exponent", op: "documents_list", args: `[{"tags__id__in":[1e21]}]`,
+			want: []Problem{{Path: "params.tags__id__in[0]", Message: "must be an integer, got the number 1e21"}},
+		},
+		{
 			name: "no coercion of numeric strings", op: "documents_retrieve", args: `[{"id":"42"}]`,
 			want: []Problem{{Path: "params.id", Message: `must be an integer, got the string "42"`}},
 		},
@@ -305,7 +309,8 @@ func TestSuggest(t *testing.T) {
 		"title__contains":  {"title__icontains"},
 		"content":          {"content__icontains"},
 		"is_taged":         {"is_tagged"},
-		"ID":               {"id"},
+		"ID":               nil,
+		"x":                nil,
 		"zzzzzz":           nil,
 	}
 	for in, want := range cases {

@@ -7,7 +7,7 @@ This is a "code mode" MCP server for Paperless-ngx, written in Go. It has three 
 - `docs/PRD.md` holds the design, the decisions and the phased plan. Read it before starting any work.
 - If a change alters behaviour, configuration or tool contracts, update `docs/PRD.md` and `README.md` in the same change.
 - Work items are tracked in the GitHub project "paperless-ngx-mcp-code-mode" (owner `freeformz`). Each item has a **Phase** field matching the PRD phases, and items are worked in **Order**.
-- **Schema mismatches go upstream.** When the paperless-ngx OpenAPI schema disagrees with how the API actually behaves, open an issue (and a PR if the fix is clear) on paperless-ngx/paperless-ngx, after checking against `dev` and searching for duplicates. Every workaround in this repo must link to that upstream issue or PR. See PRD section 5.7.
+- **Schema mismatches go upstream.** When the paperless-ngx OpenAPI schema disagrees with how the API actually behaves, open an issue (and a PR if the fix is clear) on paperless-ngx/paperless-ngx, after checking against `dev` and searching for duplicates. Every workaround in this repo must link to that upstream issue or PR. paperless-ngx limits new issues to collaborators, so when filing isn't possible, draft the report in a tracking issue here and link that until an upstream one exists. See PRD section 5.7.
 
 ## Key design constraints
 

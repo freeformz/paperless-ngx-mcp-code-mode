@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
-	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -26,6 +25,12 @@ type Problem struct {
 // checker checks values against the model's schemas. It is strict: no value
 // is coerced, so "42" is not an integer and 1.5 is not one either. Formats,
 // patterns, lengths and ranges are left to paperless.
+//
+// The integer checks on array items also guard against paperless ignoring a
+// whole tags__id__all (and similar) filter that holds a non-integer, which
+// would match every document. Tracked in
+// https://github.com/freeformz/paperless-ngx-mcp-code-mode/issues/35
+// (paperless-ngx limits new issues to collaborators).
 type checker struct {
 	schemas  map[string]*spec.Schema
 	problems []Problem
@@ -44,7 +49,7 @@ func (c *checker) err(op *spec.Operation) error {
 	for i, p := range c.problems {
 		msgs[i] = p.Path + " " + p.Message
 		if len(p.Suggestions) > 0 {
-			msgs[i] += " (did you mean " + orList(p.Suggestions, "") + "?)"
+			msgs[i] += " (did you mean " + orList(p.Suggestions) + "?)"
 		}
 	}
 	return &sandbox.HostError{
@@ -218,7 +223,7 @@ func (c *checker) branches(path string, v any, branches []*spec.Schema) {
 		c.enumProblem(path, v, values)
 		return
 	}
-	c.add(path, "matches none of the allowed types ("+orList(names, "")+"), got "+describe(v), nil)
+	c.add(path, "matches none of the allowed types ("+orList(names)+"), got "+describe(v), nil)
 }
 
 func (c *checker) enumProblem(path string, v any, enum []any) {
@@ -236,7 +241,7 @@ func (c *checker) enumProblem(path string, v any, enum []any) {
 		sugg = suggest(s, strs)
 	}
 	got, _ := json.Marshal(v)
-	c.add(path, "must be one of "+orList(lits, "")+", got "+cut(string(got)), sugg)
+	c.add(path, "must be one of "+orList(lits)+", got "+cut(string(got)), sugg)
 }
 
 // sameValue reports whether the enum value e equals the decoded value v.
@@ -259,12 +264,12 @@ func sameValue(e, v any) bool {
 	return e == v
 }
 
+// isInteger reports whether n is written as an integer that fits int64. JS
+// writes integral numbers without a fraction, and writes large ones with an
+// exponent (1e+21), which paperless wouldn't parse.
 func isInteger(n json.Number) bool {
-	if _, err := strconv.ParseInt(n.String(), 10, 64); err == nil {
-		return true
-	}
-	f, err := n.Float64()
-	return err == nil && f == math.Trunc(f) && !math.IsInf(f, 0)
+	_, err := strconv.ParseInt(n.String(), 10, 64)
+	return err == nil
 }
 
 // describe names a decoded value's type, and its value when that is short,
@@ -297,14 +302,10 @@ func cut(s string) string {
 	return string([]rune(s)[:limit]) + "…"
 }
 
-// orList joins items as "a, b or c", each wrapped in quote.
-func orList(items []string, quote string) string {
-	q := make([]string, len(items))
-	for i, s := range items {
-		q[i] = quote + s + quote
+// orList joins items as "a, b or c".
+func orList(items []string) string {
+	if len(items) <= 1 {
+		return strings.Join(items, "")
 	}
-	if len(q) <= 1 {
-		return strings.Join(q, "")
-	}
-	return strings.Join(q[:len(q)-1], ", ") + " or " + q[len(q)-1]
+	return strings.Join(items[:len(items)-1], ", ") + " or " + items[len(items)-1]
 }

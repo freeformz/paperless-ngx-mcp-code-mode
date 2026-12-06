@@ -31,7 +31,7 @@ var goldenHashes = map[int]map[string]string{
 	// 3 sends fields comma-joined and declares api.paginate.
 	3: {
 		goldenOperations: "b191e6fd85b80f019a8a15bfe8bf2fc25638063146a264cde825a0b07d53ce76",
-		goldenDTS:        "ae53c460f0c96e661727df145de45fa8e902958a788bc1b326c61a629b7acb28",
+		goldenDTS:        "4e4e9653e7ec5bb63d190ab95efde35418d39efdbeefbb0dc169ca41d37f49ee",
 	},
 }
 

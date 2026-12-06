@@ -5,40 +5,53 @@
   const paginated = __PAGINATED__;
   const fns = Object.create(null);
   for (const id of paginated) fns[id] = api[id];
-  const fail = (path, message) => {
-    throw new ValidationError("paginate: " + path + " " + message, {
-      operationId: "paginate",
-      problems: [{ path, message }],
-    });
-  };
+  // reject is the host function at api.paginate, which this replaces. It
+  // throws the ValidationError for invalid arguments, as a counted call.
+  const reject = api.paginate;
+  const done = { done: true, value: undefined };
 
   // paginate yields every item of op's results, fetching pages of
-  // page_size (100 unless params sets it) until next is null. Each page is
-  // one call. opts.max stops after that many items.
+  // page_size (100 unless params sets one) from params.page (or 1) until
+  // next is null. Each page is one call. opts.max stops after that many
+  // items. Invalid arguments throw on the first next().
   api.paginate = function paginate(op, params, opts) {
-    if (typeof op !== "string" || !(op in fns)) {
-      fail("operationId", "must be a paginated operation (" + paginated.join(", ") + "), got " + JSON.stringify(op));
-    }
-    if (params != null && (typeof params !== "object" || Array.isArray(params))) fail("params", "must be an object");
     const max = opts == null ? undefined : opts.max;
-    if (max !== undefined && !(Number.isInteger(max) && max >= 0)) fail("opts.max", "must be an integer, 0 or more");
-    const base = Object.assign({ page_size: 100 }, params);
-    const fn = fns[op];
-    let page = base.page ?? 1, items = [], i = 0, more = true, yielded = 0;
+    const valid = typeof op === "string" && op in fns &&
+      (params == null || (typeof params === "object" && !Array.isArray(params))) &&
+      (opts == null || (typeof opts === "object" && !Array.isArray(opts))) &&
+      (max == null || (Number.isInteger(max) && max >= 0));
+    const base = Object.assign({}, params);
+    if (base.page_size == null) base.page_size = 100;
+    if (base.page == null) base.page = 1;
+    let items = [], i = 0, more = true, yielded = 0;
+
+    const step = async () => {
+      if (!valid) {
+        more = false;
+        await reject(op, params, opts);
+        return done;
+      }
+      if (max != null && yielded >= max) return done;
+      while (i >= items.length) {
+        if (!more) return done;
+        const res = await fns[op](Object.assign({}, base));
+        base.page++;
+        items = (res && res.results) || [];
+        i = 0;
+        more = res != null && res.next != null && items.length > 0;
+      }
+      yielded++;
+      return { done: false, value: items[i++] };
+    };
+    // Calls to next run one after another, so overlapping ones can't fetch
+    // the same page twice.
+    let queue = Promise.resolve();
     return {
       [Symbol.asyncIterator]() { return this; },
-      async next() {
-        if (max !== undefined && yielded >= max) return { done: true, value: undefined };
-        while (i >= items.length) {
-          if (!more) return { done: true, value: undefined };
-          const res = await fn(Object.assign({}, base, { page }));
-          items = (res && res.results) || [];
-          i = 0;
-          page++;
-          more = res != null && res.next != null && items.length > 0;
-        }
-        yielded++;
-        return { done: false, value: items[i++] };
+      next() {
+        const r = queue.then(step);
+        queue = r.catch(() => {});
+        return r;
       },
       async return(value) {
         more = false;
