@@ -91,6 +91,27 @@ out.push((await api.tags_list({ name__iexact: "zeta" })).count);
 return out;
 `, `[true,"ReadOnlyError",0]`)
 	})
+
+	t.Run("allow-listed POSTs work in read-only mode and change nothing", func(t *testing.T) {
+		ro, err := New(model(t), client(t, in.URL, in.Token), Options{Blocked: server.ReadOnly(true)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		const state = `
+const all = async (op) => { const out = []; for await (const x of api.paginate(op, { ordering: "id" })) out.push(x); return out; };
+return [await all("documents_list"), await all("tags_list"), await all("storage_paths_list")];
+`
+		before := string(mustRunScript(t, ro, state).Result)
+		check(t, ro, `
+const doc = (await api.documents_list({ fields: ["id"] })).results[0].id;
+const sel = await api.documents_selection_data_create({}, { documents: [doc] });
+const path = await api.storage_paths_test({}, { document: doc, path: "{{ title }}" });
+return [Array.isArray(sel.selected_tags), typeof path];
+`, `[true,"string"]`)
+		if after := string(mustRunScript(t, ro, state).Result); after != before {
+			t.Errorf("state changed:\nbefore %s\nafter  %s", before, after)
+		}
+	})
 }
 
 // uploadText uploads a text file as a document and waits until paperless

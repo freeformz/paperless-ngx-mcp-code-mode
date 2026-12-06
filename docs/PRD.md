@@ -46,7 +46,7 @@ The users are LLM agents: Claude, OpenAI and Google models, running in MCP clien
 | API spec source | Fetched **live** from the instance's `/api/schema/` at startup, with the processed form **cached on disk** keyed by schema hash | See section 5.1. |
 | API binding | **Typed per-operation functions**: `api.<operationId>(params?, body?)` | Generated at runtime from the spec. See 5.4.1. |
 | Search engine | [bleve](https://github.com/blevesearch/bleve) index, plus an optional JS mode over the spec | See section 5.2. |
-| Write safety | Writes are allowed by default. `PAPERLESS_MCP_READ_ONLY=true` blocks every non-GET/HEAD operation | |
+| Write safety | Writes are allowed by default. `PAPERLESS_MCP_READ_ONLY=true` blocks every non-GET/HEAD operation, except an explicit allow-list of POSTs that only read | See 5.4. |
 | Binary I/O | Files on disk | Downloads go to `PAPERLESS_MCP_DOWNLOAD_DIR` and return a path. Uploads take a local path, which must be under `PAPERLESS_MCP_UPLOAD_DIRS`. |
 | Configuration | All env handling goes through [caarlos0/env](https://github.com/caarlos0/env) | See 5.5. |
 | Execute output | Both: the script's `return` value is the main result, and `console.log` output is attached | |
@@ -130,7 +130,7 @@ Output is plain text:
   - deprecated.
 - `Types by name:`, the types left as names, each of which `describe` can show.
 
-Every failure is a tool result with `isError`, which the model sees, rather than a protocol error. A name that is neither an operation nor a schema is an error. The error suggests up to 5 close names from the search index (`server.Options.Suggest`): a fuzzy match of the whole name (2 edits) and of its words, over operationIds and schema names, so `documents_lst` suggests `documents_list` and `Documnet` suggests `Document`. Whether an operation is blocked comes from `server.Options.Blocked`, which the read-only allow-list (#12) and `execute` (#10) share.
+Every failure is a tool result with `isError`, which the model sees, rather than a protocol error. A name that is neither an operation nor a schema is an error. The error suggests up to 5 close names from the search index (`server.Options.Suggest`): a fuzzy match of the whole name (2 edits) and of its words, over operationIds and schema names, so `documents_lst` suggests `documents_list` and `Documnet` suggests `Document`. Whether an operation is blocked comes from `server.ReadOnly`, which `search`, `describe` and the binding share, so they agree. In read-only mode, `describe` says why an allow-listed POST isn't blocked: "Allowed in read-only mode: <reason>."
 
 There is no size cap: the output is the API's real surface. With 3.5.1, the largest outputs are `documents_list` at depth 0 (about 5.2KB, 114 query parameters, which depth doesn't change) and `SearchResult` at depths 1 to 3 (about 9.4KB, 15KB and 16.3KB). `TestDescribeEverything` logs them. `testdata/golden/describe.txt` shows a few operations and schemas at the default depth.
 
@@ -243,8 +243,16 @@ api.documents_partial_update(params: { id: number }, body: PatchedDocumentReques
 - `Config.Script` is JavaScript run after the host functions are installed and before the user's code, for helpers written in JavaScript such as `api.paginate`. The namespaces (`api`) are then frozen, and, with `Config.Missing`, put behind a `Proxy` that throws a `TypeError` for a member they lack.
 
 **Read-only mode:**
-- With `PAPERLESS_MCP_READ_ONLY=true`, calling any `isWrite` operation throws `ReadOnlyError` before any request is sent. The binding takes `server.ReadOnly`'s `Blocked` func, so `describe` and `execute` agree.
-- Some read operations are POSTs, such as search or "selection data" endpoints. These are allow-listed explicitly by operationId, and the list is documented.
+- With `PAPERLESS_MCP_READ_ONLY=true`, calling any `isWrite` operation throws `ReadOnlyError` before any request is sent, except for the POSTs that only read, below. The binding takes `server.ReadOnly(on)` as its `Blocked` func, and `search` and `describe` use the same func, so they agree. `isWrite` itself stays method-based, so allowed operations keep `[write]`, but never get `[blocked]`.
+- The allow-list is compiled into `internal/server` by operationId, each with its reason, and can't be configured. Each entry was checked against paperless-ngx 3.5.1's view code, and the first two in an integration test that calls them in read-only mode and sees nothing change (`bulk_download` can't be called until #14):
+  - `documents_selection_data_create`: counts tags, correspondents, document types, storage paths and custom fields across the selected documents.
+  - `storage_paths_test`: renders a storage-path template against a document.
+  - `bulk_download`: builds a ZIP of the selected documents (in a temporary file it deletes). It is binary, so it throws `NotSupportedError` until #14.
+- Considered and left out:
+  - `documents_chat_create` changes no data, but costs money and calls an outside AI service.
+  - `mail_account_test` makes paperless connect to a mail server that the script chooses.
+  - `token_create` handles credentials.
+- At startup, `mcp` logs a warning for each allow-listed operationId that the fetched schema lacks, and keeps serving.
 
 **Limits:**
 - Each limit is enforced by the host and configurable by env var:
@@ -388,6 +396,6 @@ Exit: end-to-end scripts against the mock server, plus a manual smoke test again
 | Size of binary and dependencies (bleve, esbuild, goja) | Not a priority. Check for surprises only when the dependencies land. |
 | Models may not know paperless semantics, even with the spec | Short per-operation notes from the overlay. Phase 6 evaluation. |
 | How large typical `describe` output is for big serializers (Document, Workflow) | Depth-limited inlining, default depth 1, no cap (see 5.3). `testdata/golden/signatures.txt` shows depths 0 to 2: depth 1 inlines `Document` (about 2.5KB for `documents_partial_update`). The largest outputs are `documents_list` (5.2KB at any depth) and `SearchResult` (9.4KB at depth 1). The whole `api.d.ts` is about 134KB for 3.5.1, and is never sent whole. Revisit with usage data. |
-| POST operations that only read | Explicit allow-list by operationId; document it. |
+| POST operations that only read | Settled in #12: an explicit allow-list by operationId (5.4). |
 | The spec misdeclares some response content types (for example downloads declared as JSON) | Their schemas say `format: binary`, which `isBinaryResponse` uses; also detect binary responses from the `Content-Type` at runtime. Report upstream (5.7). |
 | Ergonomics of the positional `(params, body)` call shape for models | Measure in the phase 6 evaluation. The alternative is a single object with a reserved `body` key, which nothing in the spec currently collides with. |

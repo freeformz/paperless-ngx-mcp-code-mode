@@ -248,8 +248,7 @@ func TestDescribeNames(t *testing.T) {
 }
 
 func TestDescribeNotes(t *testing.T) {
-	blocked := func(op spec.Operation) bool { return op.ID == "documents_partial_update" }
-	c := connect(t, Options{Blocked: blocked})
+	c := connect(t, Options{ReadOnly: true})
 	for _, tc := range []struct {
 		op      string
 		want    []string
@@ -257,7 +256,8 @@ func TestDescribeNotes(t *testing.T) {
 	}{
 		{"documents_download_retrieve", []string{"Binary response", "DownloadedFile"}, []string{"Write:"}},
 		{"documents_list", []string{"Paginated", `api.paginate("documents_list"`}, []string{"Write:"}},
-		{"documents_post_document_create", []string{"Write:", "Upload:", "PAPERLESS_MCP_UPLOAD_DIRS"}, []string{"Blocked"}},
+		{"documents_post_document_create", []string{"Write:", "Upload:", "PAPERLESS_MCP_UPLOAD_DIRS", "Blocked"}, nil},
+		{"documents_selection_data_create", []string{"Write:", "Allowed in read-only mode: it only counts"}, []string{"Blocked"}},
 		{"config_update", []string{"Upload:"}, nil},
 		{"documents_partial_update", []string{"Write:", "Blocked: PAPERLESS_MCP_READ_ONLY"}, []string{"Upload:"}},
 		{"documents_email_document", []string{"Deprecated."}, nil},
@@ -277,18 +277,52 @@ func TestDescribeNotes(t *testing.T) {
 	}
 }
 
+func TestDescribeAllowedOutsideReadOnly(t *testing.T) {
+	c := connect(t, Options{})
+	if text := describe(t, c, map[string]any{"operation": "storage_paths_test"}); strings.Contains(text, "Allowed") || strings.Contains(text, "Blocked") {
+		t.Errorf("read-only notes outside read-only mode:\n%s", text)
+	}
+}
+
 func TestReadOnly(t *testing.T) {
-	a := artifacts(t)
-	var write, read spec.Operation
-	for _, op := range a.Model.Operations {
-		if op.IsWrite {
-			write = op
-		} else {
-			read = op
+	ops := map[string]spec.Operation{}
+	for _, op := range artifacts(t).Model.Operations {
+		ops[op.ID] = op
+	}
+	for _, tc := range []struct {
+		op        string
+		on, block bool
+	}{
+		{"tags_list", true, false},
+		{"tags_create", true, true},
+		{"documents_destroy", true, true},
+		{"documents_chat_create", true, true},
+		{"mail_account_test", true, true},
+		{"token_create", true, true},
+		{"documents_selection_data_create", true, false},
+		{"storage_paths_test", true, false},
+		{"bulk_download", true, false},
+		{"tags_create", false, false},
+	} {
+		op, ok := ops[tc.op]
+		if !ok {
+			t.Fatalf("no operation %s", tc.op)
+		}
+		if got := ReadOnly(tc.on)(op); got != tc.block {
+			t.Errorf("ReadOnly(%v)(%s) = %v, want %v", tc.on, tc.op, got, tc.block)
 		}
 	}
-	if ReadOnly(false)(write) || !ReadOnly(true)(write) || ReadOnly(true)(read) {
-		t.Error("ReadOnly blocks the wrong operations")
+}
+
+func TestMissingFromAllowList(t *testing.T) {
+	m := artifacts(t).Model
+	if missing := MissingFromAllowList(m); len(missing) != 0 {
+		t.Errorf("allow-listed operations missing from the fixture: %v", missing)
+	}
+	trimmed := *m
+	trimmed.Operations = slices.DeleteFunc(slices.Clone(m.Operations), func(op spec.Operation) bool { return op.ID == "storage_paths_test" })
+	if missing := MissingFromAllowList(&trimmed); !slices.Equal(missing, []string{"storage_paths_test"}) {
+		t.Errorf("MissingFromAllowList = %v, want [storage_paths_test]", missing)
 	}
 }
 
@@ -344,7 +378,7 @@ func TestDescribeErrors(t *testing.T) {
 }
 
 func TestSearch(t *testing.T) {
-	c := connect(t, Options{Blocked: ReadOnly(true)})
+	c := connect(t, Options{ReadOnly: true})
 	text, isErr := call(t, c, "search", map[string]any{"query": "add tag"})
 	if isErr {
 		t.Fatal(text)
@@ -362,6 +396,10 @@ func TestSearch(t *testing.T) {
 	text, _ = call(t, c, "search", map[string]any{"query": "documents_list", "limit": 1})
 	if want := "documents_list GET /api/documents/ — Document views including search\n"; text != want {
 		t.Errorf("documents_list: %q, want %q", text, want)
+	}
+	text, _ = call(t, c, "search", map[string]any{"query": "storage_paths_test", "limit": 1})
+	if !strings.HasPrefix(text, "storage_paths_test POST") || !strings.HasSuffix(strings.TrimSpace(text), " [write]") {
+		t.Errorf("an allowed POST in read-only mode: %q", text)
 	}
 	text, _ = call(t, c, "search", map[string]any{"query": "email document", "limit": 1})
 	if !strings.HasSuffix(strings.TrimSpace(text), "[write] [blocked] [deprecated]") {
@@ -424,7 +462,7 @@ var goldenNames = []string{
 }
 
 func TestDescribeGolden(t *testing.T) {
-	c := connect(t, Options{Blocked: ReadOnly(true)})
+	c := connect(t, Options{ReadOnly: true})
 	var b strings.Builder
 	for _, name := range goldenNames {
 		fmt.Fprintf(&b, "==== describe({operation: %q})\n%s\n", name, describe(t, c, map[string]any{"operation": name}))
