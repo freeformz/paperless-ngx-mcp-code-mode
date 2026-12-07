@@ -25,7 +25,8 @@ bulk_edit(params: {}, body: {
 }>;
 
 Notes:
-- Write: it changes data in paperless. Blocked: PAPERLESS_MCP_READ_ONLY is on, so execute refuses it.
+- Write: it changes data in paperless.
+- Blocked by policy read-only: the server is read-only by default, so execute refuses it; PAPERLESS_MCP_POLICIES can allow writes.
 
 Types by name: MethodEnum. Describe one by its name to see it.
 
@@ -316,7 +317,8 @@ documents_partial_update(params: {
 }>;
 
 Notes:
-- Write: it changes data in paperless. Blocked: PAPERLESS_MCP_READ_ONLY is on, so execute refuses it.
+- Write: it changes data in paperless.
+- Blocked by policy read-only: the server is read-only by default, so execute refuses it; PAPERLESS_MCP_POLICIES can allow writes.
 
 Types by name: CustomFieldInstance, CustomFieldInstanceRequest, DocumentVersionInfo, DuplicateDocumentSummary, Notes, SetPermissionsRequest. Describe one by its name to see it.
 
@@ -348,7 +350,8 @@ documents_post_document_create(params: {}, body: {
 }): Promise<string>;
 
 Notes:
-- Write: it changes data in paperless. Blocked: PAPERLESS_MCP_READ_ONLY is on, so execute refuses it.
+- Write: it changes data in paperless.
+- Blocked by policy read-only: the server is read-only by default, so execute refuses it; PAPERLESS_MCP_POLICIES can allow writes.
 - Upload: a binary field takes a local file path, which must be inside PAPERLESS_MCP_UPLOAD_DIRS; the file is sent as multipart/form-data.
 
 ==== describe({operation: "mail_rules_create"})
@@ -487,7 +490,8 @@ mail_rules_create(params: {}, body: {
 }>;
 
 Notes:
-- Write: it changes data in paperless. Blocked: PAPERLESS_MCP_READ_ONLY is on, so execute refuses it.
+- Write: it changes data in paperless.
+- Blocked by policy read-only: the server is read-only by default, so execute refuses it; PAPERLESS_MCP_POLICIES can allow writes.
 
 Types by name: AssignCorrespondentFromEnum, AssignTitleFromEnum, AttachmentTypeEnum, ConsumptionScopeEnum, MailRuleActionEnum, PdfLayoutEnum, SetPermissionsRequest. Describe one by its name to see it.
 

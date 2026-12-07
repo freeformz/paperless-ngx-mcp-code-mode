@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/policy"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/sandbox"
-	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/spec"
 )
 
 var limits = sandbox.Limits{Timeout: 10 * time.Second, MaxCalls: 200, ResultMaxBytes: 24 << 10, LogMaxBytes: 8 << 10}
@@ -67,14 +67,35 @@ return out;
 	}
 }
 
-func TestReadOnlyBlocksWrites(t *testing.T) {
-	b := newBinding(t, Options{Blocked: func(op spec.Operation) bool { return op.IsWrite }})
+func TestDefaultPolicyRefusesWrites(t *testing.T) {
+	b := newBinding(t, Options{Policies: policy.Default()})
 	res := mustRunScript(t, b, `
-try { await api.tags_create({}, { name: "x" }); } catch (e) { return [e instanceof ReadOnlyError, e.operationId, e.message]; }
+try { await api.tags_create({}, { name: "x" }); } catch (e) { return [e instanceof RefusedError, e.operationId, e.refusals, e.problems]; }
 `)
-	want := `[true,"tags_create","tags_create is a write, and PAPERLESS_MCP_READ_ONLY is on"]`
+	want := `[true,"tags_create",[{"policy":"read-only","message":"tags_create is a write, and the server is read-only by default. To allow writes, set PAPERLESS_MCP_POLICIES (see the README)."}],null]`
 	if got := string(res.Result); got != want {
 		t.Errorf("Result = %s, want %s", got, want)
+	}
+}
+
+func TestEveryPolicyAndProblemIsReported(t *testing.T) {
+	set, err := policy.Parse("no-delete|op.method != \"DELETE\"\nno-tags|!(\"tags\" in op.tags)\nnamed|!has(body.name) || body.name != \"x\"")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := newBinding(t, Options{Policies: set})
+	res := mustRunScript(t, b, `
+const out = [];
+try { await api.tags_destroy({ id: 1, idd: 2 }); } catch (e) { out.push([e.name, e.refusals.map((r) => r.policy), e.problems.map((p) => p.path), e.message]); }
+try { await api.tags_create({}, { name: "x" }); } catch (e) { out.push([e.name, e.refusals.map((r) => r.policy)]); }
+try { await api.correspondents_create({}, { name: "x", bogus: 1 }); } catch (e) { out.push([e.name, e.problems.map((p) => p.path)]); }
+return out;
+`)
+	want := `[["RefusedError",["no-delete","no-tags"],["params.idd"],"tags_destroy: refused by policy no-delete: op.method != \"DELETE\"; refused by policy no-tags: !(\"tags\" in op.tags); the arguments are also invalid: params.idd unknown parameter (did you mean id?)"],` +
+		`["RefusedError",["no-tags","named"]],` +
+		`["ValidationError",["body.bogus"]]]`
+	if got := string(res.Result); got != want {
+		t.Errorf("Result =\n%s\nwant\n%s", got, want)
 	}
 }
 

@@ -45,6 +45,15 @@ func (c *checker) add(path, msg string, suggestions []string) {
 
 // err is the ValidationError for the problems found.
 func (c *checker) err(op *spec.Operation) error {
+	return &sandbox.HostError{
+		Class:   ValidationError,
+		Message: op.ID + ": " + c.summary(),
+		Props:   map[string]any{"operationId": op.ID, "problems": c.problems},
+	}
+}
+
+// summary is every problem, with its suggestions, in one line.
+func (c *checker) summary() string {
 	msgs := make([]string, len(c.problems))
 	for i, p := range c.problems {
 		msgs[i] = p.Path + " " + p.Message
@@ -52,11 +61,7 @@ func (c *checker) err(op *spec.Operation) error {
 			msgs[i] += " (did you mean " + orList(p.Suggestions) + "?)"
 		}
 	}
-	return &sandbox.HostError{
-		Class:   ValidationError,
-		Message: op.ID + ": " + strings.Join(msgs, "; "),
-		Props:   map[string]any{"operationId": op.ID, "problems": c.problems},
-	}
+	return strings.Join(msgs, "; ")
 }
 
 // params checks a call's path and query parameters. A null parameter is

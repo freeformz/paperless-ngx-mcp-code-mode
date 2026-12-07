@@ -15,6 +15,7 @@ import (
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
 
+	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/policy"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/sandbox"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/spec"
 )
@@ -37,10 +38,12 @@ type Options struct {
 	Artifacts *spec.Artifacts
 	// Version is the server's version in the MCP handshake.
 	Version string
-	// ReadOnly is PAPERLESS_MCP_READ_ONLY: search and describe mark the
-	// operations that ReadOnly(true) blocks, and describe says why an
-	// allow-listed POST isn't blocked.
-	ReadOnly bool
+	// Policies are PAPERLESS_MCP_POLICIES, which the Runtime's binding
+	// enforces: search marks the operations one of them always refuses,
+	// describe notes each policy that refuses or may refuse an operation,
+	// and execute's annotations say whether any write can get through. The
+	// zero Set has none.
+	Policies policy.Set
 	// Runtime runs execute's code, with the typed binding installed. Nil
 	// makes execute return an error.
 	Runtime sandbox.Runtime
@@ -57,41 +60,6 @@ type Options struct {
 	// close to name, best first, for describe's error when name matches
 	// neither. Nil suggests nothing.
 	Suggest func(ctx context.Context, name string, limit int) ([]string, error)
-}
-
-// readOnlyAllowed are the POST operations that only read, so read-only mode
-// allows them, with the reason describe shows; checked against paperless-ngx
-// 3.5.1's views. PRD 5.4 lists them, and the POSTs considered and left out.
-var readOnlyAllowed = map[string]string{
-	"documents_selection_data_create": "it only counts tags, correspondents, document types, storage paths and custom fields across the selected documents.",
-	"storage_paths_test":              "it only renders a storage-path template against a document.",
-	"bulk_download":                   "it only builds a ZIP of the selected documents, in a temporary file that it deletes.",
-}
-
-// ReadOnly returns the func that says whether read-only mode refuses op:
-// when on is true, every write but the allow-listed POSTs that only read.
-func ReadOnly(on bool) func(spec.Operation) bool {
-	return func(op spec.Operation) bool {
-		_, allowed := readOnlyAllowed[op.ID]
-		return on && op.IsWrite && !allowed
-	}
-}
-
-// MissingFromAllowList returns the allow-listed operationIds that m lacks,
-// sorted, such as those a newer paperless renamed.
-func MissingFromAllowList(m *spec.Model) []string {
-	have := make(map[string]bool, len(m.Operations))
-	for _, op := range m.Operations {
-		have[op.ID] = true
-	}
-	var missing []string
-	for id := range readOnlyAllowed {
-		if !have[id] {
-			missing = append(missing, id)
-		}
-	}
-	slices.Sort(missing)
-	return missing
 }
 
 // New returns the MCP server.
@@ -113,7 +81,8 @@ func New(opts Options) (*server.MCPServer, error) {
 	for _, op := range opts.Artifacts.Model.Operations {
 		ops[op.ID] = op
 	}
-	d := &describer{opts: opts, ops: ops}
+	pv := newPolicyView(opts.Artifacts.Model, opts.Policies)
+	d := &describer{opts: opts, ops: ops, pv: pv}
 
 	s := server.NewMCPServer(Name, opts.Version,
 		server.WithToolCapabilities(false),
@@ -124,7 +93,7 @@ func New(opts Options) (*server.MCPServer, error) {
 	)
 	s.AddTool(describeTool, d.handle)
 	s.AddTool(searchTool, d.search)
-	s.AddTool(newExecuteTool(opts), (&executor{rt: opts.Runtime, log: log}).handle)
+	s.AddTool(newExecuteTool(opts, pv.readOnly()), (&executor{rt: opts.Runtime, log: log}).handle)
 	return s, nil
 }
 
@@ -166,6 +135,7 @@ var searchTool = mcp.NewTool("search",
 type describer struct {
 	opts Options
 	ops  map[string]spec.Operation
+	pv   policyView
 }
 
 // handle serves describe. Every failure is a tool error, which the model
@@ -217,7 +187,7 @@ func (d *describer) search(ctx context.Context, req mcp.CallToolRequest) (*mcp.C
 		if !ok {
 			continue
 		}
-		b.WriteString(hitLine(d.opts, op))
+		b.WriteString(hitLine(d.pv, op))
 		b.WriteString("\n")
 	}
 	if b.Len() == 0 {
@@ -228,7 +198,7 @@ func (d *describer) search(ctx context.Context, req mcp.CallToolRequest) (*mcp.C
 
 // hitLine is a search hit: operationId, method, path, the start of the
 // description, and marks.
-func hitLine(opts Options, op spec.Operation) string {
+func hitLine(pv policyView, op spec.Operation) string {
 	line := op.ID + " " + op.Method + " " + op.Path
 	if s := summary(op); s != "" {
 		line += " — " + s
@@ -236,7 +206,7 @@ func hitLine(opts Options, op spec.Operation) string {
 	if op.IsWrite {
 		line += " [write]"
 	}
-	if ReadOnly(opts.ReadOnly)(op) {
+	if pv.blocked(op.ID) {
 		line += " [blocked]"
 	}
 	if op.Deprecated {
@@ -290,7 +260,7 @@ func (d *describer) describe(ctx context.Context, name string, depth int) (strin
 		if err != nil {
 			return "", err
 		}
-		return sig + "\n" + notes(d.opts, op) + typesByName(names), nil
+		return sig + "\n" + notes(d.opts, d.pv, op) + typesByName(names), nil
 	}
 	schema := strings.TrimPrefix(name, "#/components/schemas/")
 	if _, ok := d.opts.Artifacts.Model.Schemas[schema]; ok || schema == "DownloadedFile" {
@@ -317,17 +287,14 @@ func (d *describer) miss(ctx context.Context, name string) error {
 }
 
 // notes lists what the signature doesn't say about op, or nothing.
-func notes(opts Options, op spec.Operation) string {
+func notes(opts Options, pv policyView, op spec.Operation) string {
 	var lines []string
-	if op.IsWrite {
-		line := "Write: it changes data in paperless."
-		if ReadOnly(opts.ReadOnly)(op) {
-			line += " Blocked: PAPERLESS_MCP_READ_ONLY is on, so execute refuses it."
-		} else if reason, ok := readOnlyAllowed[op.ID]; ok && opts.ReadOnly {
-			line += " Allowed in read-only mode: " + reason
-		}
-		lines = append(lines, line)
+	if reason, ok := policy.OnlyReadsReason(op.ID); ok && op.IsWrite {
+		lines = append(lines, "Write method, but "+reason+" op.onlyReads is true for it, so the default policy allows it.")
+	} else if op.IsWrite {
+		lines = append(lines, "Write: it changes data in paperless.")
 	}
+	lines = append(lines, pv.notes(op.ID)...)
 	if op.IsBinaryResponse {
 		lines = append(lines, "Binary response: the body is written to a file in the download folder, "+
 			"and the call returns a DownloadedFile {path, contentType, bytes, filename}.")

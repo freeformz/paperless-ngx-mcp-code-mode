@@ -18,6 +18,7 @@ import (
 	"github.com/mark3labs/mcp-go/mcp"
 
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/search"
+	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/policy"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/spec"
 )
 
@@ -250,7 +251,7 @@ func TestDescribeNames(t *testing.T) {
 }
 
 func TestDescribeNotes(t *testing.T) {
-	c := connect(t, Options{ReadOnly: true})
+	c := connect(t, Options{Policies: policy.Default()})
 	for _, tc := range []struct {
 		op      string
 		want    []string
@@ -259,9 +260,9 @@ func TestDescribeNotes(t *testing.T) {
 		{"documents_download_retrieve", []string{"Binary response", "DownloadedFile"}, []string{"Write:"}},
 		{"documents_list", []string{"Paginated", `api.paginate("documents_list"`}, []string{"Write:"}},
 		{"documents_post_document_create", []string{"Write:", "Upload:", "PAPERLESS_MCP_UPLOAD_DIRS", "Blocked"}, nil},
-		{"documents_selection_data_create", []string{"Write:", "Allowed in read-only mode: it only counts"}, []string{"Blocked"}},
+		{"documents_selection_data_create", []string{"Write method, but it only counts", "op.onlyReads is true for it"}, []string{"Blocked", "Write:"}},
 		{"config_update", []string{"Upload:"}, nil},
-		{"documents_partial_update", []string{"Write:", "Blocked: PAPERLESS_MCP_READ_ONLY"}, []string{"Upload:"}},
+		{"documents_partial_update", []string{"Write:", "Blocked by policy read-only: the server is read-only by default"}, []string{"Upload:"}},
 		{"documents_email_document", []string{"Deprecated."}, nil},
 		{"tags_retrieve", nil, []string{"Notes:"}},
 	} {
@@ -279,52 +280,51 @@ func TestDescribeNotes(t *testing.T) {
 	}
 }
 
-func TestDescribeAllowedOutsideReadOnly(t *testing.T) {
+func TestDescribeWithoutPolicies(t *testing.T) {
 	c := connect(t, Options{})
-	if text := describe(t, c, map[string]any{"operation": "storage_paths_test"}); strings.Contains(text, "Allowed") || strings.Contains(text, "Blocked") {
-		t.Errorf("read-only notes outside read-only mode:\n%s", text)
+	for _, op := range []string{"storage_paths_test", "tags_destroy", "bulk_edit"} {
+		if text := describe(t, c, map[string]any{"operation": op}); strings.Contains(text, "Blocked") || strings.Contains(text, "May be refused") {
+			t.Errorf("%s: policy notes without policies:\n%s", op, text)
+		}
+	}
+	if text, _ := call(t, c, "search", map[string]any{"query": "tags_destroy", "limit": 1}); strings.Contains(text, "[blocked]") {
+		t.Errorf("blocked without policies: %q", text)
 	}
 }
 
-func TestReadOnly(t *testing.T) {
-	ops := map[string]spec.Operation{}
-	for _, op := range artifacts(t).Model.Operations {
-		ops[op.ID] = op
+func TestPolicyNotes(t *testing.T) {
+	set, err := policy.Parse("reads|op.onlyReads || op.operationId in [\"tags_destroy\", \"bulk_edit\"]\nno-delete|op.method != \"DELETE\"\ntagging|op.operationId != \"bulk_edit\" || body.method in [\"add_tag\"]")
+	if err != nil {
+		t.Fatal(err)
 	}
+	c := connect(t, Options{Policies: set})
 	for _, tc := range []struct {
-		op        string
-		on, block bool
+		op      string
+		want    []string
+		notWant []string
 	}{
-		{"tags_list", true, false},
-		{"tags_create", true, true},
-		{"documents_destroy", true, true},
-		{"documents_chat_create", true, true},
-		{"mail_account_test", true, true},
-		{"token_create", true, true},
-		{"documents_selection_data_create", true, false},
-		{"storage_paths_test", true, false},
-		{"bulk_download", true, false},
-		{"tags_create", false, false},
+		{"tags_destroy", []string{`Blocked by policy no-delete, so execute refuses it: op.method != "DELETE"`}, []string{"policy reads", "policy tagging"}},
+		{"bulk_edit", []string{"May be refused by policy tagging, depending on params or body: "}, []string{"Blocked"}},
+		{"tags_create", []string{"Blocked by policy reads, so execute refuses it"}, []string{"no-delete", "tagging"}},
+		{"tags_list", nil, []string{"Blocked", "May be refused"}},
 	} {
-		op, ok := ops[tc.op]
-		if !ok {
-			t.Fatalf("no operation %s", tc.op)
+		text := describe(t, c, map[string]any{"operation": tc.op})
+		for _, w := range tc.want {
+			if !strings.Contains(text, w) {
+				t.Errorf("%s: no %q in\n%s", tc.op, w, text)
+			}
 		}
-		if got := ReadOnly(tc.on)(op); got != tc.block {
-			t.Errorf("ReadOnly(%v)(%s) = %v, want %v", tc.on, tc.op, got, tc.block)
+		for _, w := range tc.notWant {
+			if strings.Contains(text, w) {
+				t.Errorf("%s: %q in\n%s", tc.op, w, text)
+			}
 		}
 	}
-}
-
-func TestMissingFromAllowList(t *testing.T) {
-	m := artifacts(t).Model
-	if missing := MissingFromAllowList(m); len(missing) != 0 {
-		t.Errorf("allow-listed operations missing from the fixture: %v", missing)
-	}
-	trimmed := *m
-	trimmed.Operations = slices.DeleteFunc(slices.Clone(m.Operations), func(op spec.Operation) bool { return op.ID == "storage_paths_test" })
-	if missing := MissingFromAllowList(&trimmed); !slices.Equal(missing, []string{"storage_paths_test"}) {
-		t.Errorf("MissingFromAllowList = %v, want [storage_paths_test]", missing)
+	for op, want := range map[string]bool{"tags_destroy": true, "bulk_edit": false, "tags_create": true, "tags_list": false} {
+		text, _ := call(t, c, "search", map[string]any{"query": op, "limit": 1})
+		if !strings.HasPrefix(text, op+" ") || strings.Contains(text, "[blocked]") != want {
+			t.Errorf("search %s: %q, want blocked %v", op, text, want)
+		}
 	}
 }
 
@@ -380,7 +380,7 @@ func TestDescribeErrors(t *testing.T) {
 }
 
 func TestSearch(t *testing.T) {
-	c := connect(t, Options{ReadOnly: true})
+	c := connect(t, Options{Policies: policy.Default()})
 	text, isErr := call(t, c, "search", map[string]any{"query": "add tag"})
 	if isErr {
 		t.Fatal(text)
@@ -464,7 +464,7 @@ var goldenNames = []string{
 }
 
 func TestDescribeGolden(t *testing.T) {
-	c := connect(t, Options{ReadOnly: true})
+	c := connect(t, Options{Policies: policy.Default()})
 	var b strings.Builder
 	for _, name := range goldenNames {
 		fmt.Fprintf(&b, "==== describe({operation: %q})\n%s\n", name, describe(t, c, map[string]any{"operation": name}))
@@ -497,7 +497,7 @@ func TestBudget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	edef, err := json.Marshal(newExecuteTool(Options{Limits: testLimits}))
+	edef, err := json.Marshal(newExecuteTool(Options{Limits: testLimits}, true))
 	if err != nil {
 		t.Fatal(err)
 	}

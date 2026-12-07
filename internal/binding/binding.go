@@ -1,7 +1,7 @@
 // Package binding is the typed api object scripts call: one host function
 // per operation, api.<operationId>(params?, body?), and api.paginate. Each
 // call is checked against the operation model before anything is sent, and
-// failures reach the script as ApiError, ValidationError, ReadOnlyError or
+// failures reach the script as ApiError, ValidationError, RefusedError or
 // NotSupportedError. See docs/PRD.md section 5.4.1.
 package binding
 
@@ -20,6 +20,7 @@ import (
 	"strings"
 
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/paperless"
+	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/policy"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/sandbox"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/spec"
 )
@@ -28,7 +29,7 @@ import (
 const (
 	ApiError          = "ApiError"
 	ValidationError   = "ValidationError"
-	ReadOnlyError     = "ReadOnlyError"
+	RefusedError      = "RefusedError"
 	NotSupportedError = "NotSupportedError"
 )
 
@@ -52,9 +53,10 @@ const paginatedMarker = "__PAGINATED__"
 
 // Options configure a Binding.
 type Options struct {
-	// Blocked reports whether a call to op is refused with ReadOnlyError,
-	// such as server.ReadOnly's func for PAPERLESS_MCP_READ_ONLY.
-	Blocked func(op spec.Operation) bool
+	// Policies are PAPERLESS_MCP_POLICIES: a call that one of them refuses
+	// throws RefusedError and sends nothing. The zero Set has none, so it
+	// allows every call; the mcp command always passes the configured list.
+	Policies policy.Set
 }
 
 // Binding turns the operation model into the sandbox's host functions.
@@ -62,7 +64,8 @@ type Binding struct {
 	client *paperless.Client
 	opts   Options
 	ops    map[string]*spec.Operation
-	ids    []string // every operationId, in model order
+	pops   map[string]policy.Op // what the policies see of each operation
+	ids    []string             // every operationId, in model order
 	// paginated are the operationIds api.paginate takes.
 	paginated []string
 	schemas   map[string]*spec.Schema
@@ -74,10 +77,11 @@ func New(m *spec.Model, c *paperless.Client, opts Options) (*Binding, error) {
 	if m == nil || c == nil {
 		return nil, fmt.Errorf("binding: a model and a client are required")
 	}
-	b := &Binding{client: c, opts: opts, ops: map[string]*spec.Operation{}, schemas: m.Schemas}
+	b := &Binding{client: c, opts: opts, ops: map[string]*spec.Operation{}, pops: map[string]policy.Op{}, schemas: m.Schemas}
 	for i := range m.Operations {
 		op := &m.Operations[i]
 		b.ops[op.ID] = op
+		b.pops[op.ID] = policy.NewOp(op.ID, op.Method, op.Path, op.Tags, op.IsWrite)
 		b.ids = append(b.ids, op.ID)
 	}
 	b.paginated = m.PaginatedIDs()
@@ -112,7 +116,7 @@ func (b *Binding) Config(limits sandbox.Limits) sandbox.Config {
 	return sandbox.Config{
 		Limits:       limits,
 		Funcs:        funcs,
-		ErrorClasses: []string{ApiError, ValidationError, ReadOnlyError, NotSupportedError},
+		ErrorClasses: []string{ApiError, ValidationError, RefusedError, NotSupportedError},
 		Script:       b.script,
 		Missing:      b.missing,
 	}
@@ -178,13 +182,6 @@ func (b *Binding) missing(path string) string {
 // call runs one api call: it checks it, sends it and returns the response's
 // JSON.
 func (b *Binding) call(ctx context.Context, op *spec.Operation, args json.RawMessage) (json.RawMessage, error) {
-	if b.opts.Blocked != nil && b.opts.Blocked(*op) {
-		return nil, &sandbox.HostError{
-			Class:   ReadOnlyError,
-			Message: op.ID + " is a write, and PAPERLESS_MCP_READ_ONLY is on",
-			Props:   map[string]any{"operationId": op.ID},
-		}
-	}
 	req, err := b.prepare(ctx, op, args)
 	if err != nil {
 		return nil, err
@@ -264,15 +261,26 @@ func notSupported(op *spec.Operation, reason string) error {
 	}
 }
 
-// prepare checks a call's arguments against op and builds its request.
-func (b *Binding) prepare(ctx context.Context, op *spec.Operation, args json.RawMessage) (*http.Request, error) {
-	if op.IsBinaryResponse {
-		return nil, notSupported(op, op.ID+" returns a file; "+pendingIssue14)
+// refused is the RefusedError for a call the policies refused, with the
+// validation problems, if any, as well.
+func refused(op *spec.Operation, refusals []policy.Refusal, c *checker) error {
+	msgs := make([]string, len(refusals))
+	for i, r := range refusals {
+		msgs[i] = r.Message
 	}
-	if op.Body != nil && !acceptsJSON(op.Body.ContentTypes) {
-		return nil, notSupported(op, op.ID+" takes a multipart upload; "+pendingIssue14)
+	msg := op.ID + ": " + strings.Join(msgs, "; ")
+	props := map[string]any{"operationId": op.ID, "refusals": refusals}
+	if len(c.problems) > 0 {
+		props["problems"] = c.problems
+		msg += "; the arguments are also invalid: " + c.summary()
 	}
+	return &sandbox.HostError{Class: RefusedError, Message: msg, Props: props}
+}
 
+// prepare checks a call's arguments against op and its policies, and builds
+// its request. Every policy runs, and the refusals come with the validation
+// problems in one RefusedError.
+func (b *Binding) prepare(ctx context.Context, op *spec.Operation, args json.RawMessage) (*http.Request, error) {
 	c := &checker{schemas: b.schemas}
 	var list []json.RawMessage
 	if err := json.Unmarshal(args, &list); err != nil {
@@ -280,6 +288,9 @@ func (b *Binding) prepare(ctx context.Context, op *spec.Operation, args json.Raw
 	}
 	if len(list) > 2 {
 		c.add("arguments", fmt.Sprintf("takes (params?, body?), got %d arguments", len(list)), nil)
+		if r := b.opts.Policies.Check(b.pops[op.ID], nil, nil, false); len(r) > 0 {
+			return nil, refused(op, r, c)
+		}
 		return nil, c.err(op)
 	}
 	params := map[string]any{}
@@ -301,6 +312,7 @@ func (b *Binding) prepare(ctx context.Context, op *spec.Operation, args json.Raw
 		body = list[1]
 	}
 	c.params(op, params)
+	var bodyValue any
 	switch {
 	case op.Body == nil && body != nil:
 		c.add("body", "this operation takes no body", nil)
@@ -311,10 +323,20 @@ func (b *Binding) prepare(ctx context.Context, op *spec.Operation, args json.Raw
 		if err != nil {
 			return nil, err
 		}
+		bodyValue = v
 		c.value("body", v, op.Body.Schema)
+	}
+	if r := b.opts.Policies.Check(b.pops[op.ID], params, bodyValue, len(c.problems) == 0); len(r) > 0 {
+		return nil, refused(op, r, c)
 	}
 	if len(c.problems) > 0 {
 		return nil, c.err(op)
+	}
+	if op.IsBinaryResponse {
+		return nil, notSupported(op, op.ID+" returns a file; "+pendingIssue14)
+	}
+	if op.Body != nil && !acceptsJSON(op.Body.ContentTypes) {
+		return nil, notSupported(op, op.ID+" takes a multipart upload; "+pendingIssue14)
 	}
 	if len(c.binary) > 0 {
 		return nil, notSupported(op, fmt.Sprintf("%s: %s is a file upload; %s", op.ID, c.binary[0], pendingIssue14))

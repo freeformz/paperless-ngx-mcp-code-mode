@@ -23,6 +23,7 @@ import (
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/paperless"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/sandbox"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/search"
+	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/policy"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/server"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/spec"
 )
@@ -107,8 +108,19 @@ func mcpCmd() *cobra.Command {
 			if out.StoreErr != nil {
 				log.Warn("cache write failed; the next start rebuilds", "err", out.StoreErr)
 			}
-			for _, id := range server.MissingFromAllowList(artifacts.Model) {
-				log.Warn("read-only allow-list names an operation the schema lacks", "operation", id)
+			ids := make([]string, len(artifacts.Model.Operations))
+			pops := make([]policy.Op, len(artifacts.Model.Operations))
+			for i, op := range artifacts.Model.Operations {
+				ids[i], pops[i] = op.ID, server.PolicyOp(op)
+			}
+			for _, id := range policy.MissingFromAllowList(ids) {
+				log.Warn("the op.onlyReads allow-list names an operation the schema lacks", "operation", id)
+			}
+			if len(cfg.Policies.Policies()) == 0 {
+				log.Warn("no call policies (PAPERLESS_MCP_POLICIES=NONE): execute can make any call, writes included")
+			}
+			for _, c := range cfg.Policies.Counts(pops) {
+				log.Info("call policy", "name", c.Name, "blocked", c.Refuses, "maybe", c.MayRefuse, "allowed", c.Allows)
 			}
 			log.Info("spec ready", "operations", len(artifacts.Model.Operations),
 				"schemas", len(artifacts.Model.Schemas), "dts_bytes", len(artifacts.DTS))
@@ -121,7 +133,7 @@ func mcpCmd() *cobra.Command {
 			defer idx.Close()
 			log.Info("search index built", "documents", idx.Docs(), "took", time.Since(start).Round(time.Millisecond))
 
-			b, err := binding.New(artifacts.Model, client, binding.Options{Blocked: server.ReadOnly(cfg.ReadOnly)})
+			b, err := binding.New(artifacts.Model, client, binding.Options{Policies: cfg.Policies})
 			if err != nil {
 				return err
 			}
@@ -139,7 +151,7 @@ func mcpCmd() *cobra.Command {
 			srv, err := server.New(server.Options{
 				Artifacts: artifacts,
 				Version:   version,
-				ReadOnly:  cfg.ReadOnly,
+				Policies:  cfg.Policies,
 				Runtime:   rt,
 				Limits:    limits,
 				Logger:    log,
@@ -151,7 +163,7 @@ func mcpCmd() *cobra.Command {
 			}
 			stdio := mcpserver.NewStdioServer(srv)
 			stdio.SetErrorLogger(slog.NewLogLogger(log.Handler(), slog.LevelError))
-			log.Info("serving MCP on stdio", "read_only", cfg.ReadOnly, "exec_timeout", limits.Timeout,
+			log.Info("serving MCP on stdio", "policies", len(cfg.Policies.Policies()), "exec_timeout", limits.Timeout,
 				"exec_max_calls", limits.MaxCalls, "exec_result_max_bytes", limits.ResultMaxBytes, "exec_log_max_bytes", limits.LogMaxBytes)
 			err = stdio.Listen(ctx, cmd.InOrStdin(), cmd.OutOrStdout())
 			if errors.Is(err, context.Canceled) && ctx.Err() != nil {

@@ -14,9 +14,9 @@ import (
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/sandbox"
 )
 
-// newExecuteTool is execute's definition. Its description gives opts' limits
-// and its annotations follow read-only mode.
-func newExecuteTool(opts Options) mcp.Tool {
+// newExecuteTool is execute's definition. Its description gives opts' limits;
+// readOnly, whether the policies refuse every write, sets its annotations.
+func newExecuteTool(opts Options, readOnly bool) mcp.Tool {
 	l := opts.Limits
 	return mcp.NewTool("execute",
 		mcp.WithDescription("Run JavaScript or TypeScript against the Paperless-ngx API. code is the body of an async function: "+
@@ -24,11 +24,11 @@ func newExecuteTool(opts Options) mcp.Tool {
 			"api.paginate(operationId, params, {max}), console.log/warn/error and sleep(ms). "+
 			fmt.Sprintf("Limits: %s, %d API calls, a %s result (a larger one is truncated) and %s of logs. ",
 				l.Timeout, l.MaxCalls, size(l.ResultMaxBytes), size(l.LogMaxBytes))+
-			"Errors to catch with instanceof: ApiError {status, body}, ValidationError {problems}, ReadOnlyError, NotSupportedError. "+
+			"Errors to catch with instanceof: ApiError {status, body}, ValidationError {problems}, RefusedError {refusals, problems} (by a call policy), NotSupportedError. "+
 			"Returns {result, logs, calls, truncated, hint}."),
 		mcp.WithString("code", mcp.Required(), mcp.Description("The body of an async function, in JavaScript or TypeScript.")),
-		mcp.WithReadOnlyHintAnnotation(opts.ReadOnly),
-		mcp.WithDestructiveHintAnnotation(!opts.ReadOnly),
+		mcp.WithReadOnlyHintAnnotation(readOnly),
+		mcp.WithDestructiveHintAnnotation(!readOnly),
 		mcp.WithIdempotentHintAnnotation(false),
 		mcp.WithOpenWorldHintAnnotation(true),
 	)

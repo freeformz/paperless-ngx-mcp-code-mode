@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Smoke test against a live instance
 
-This builds the server, drives it over stdio with the JSON-RPC requests in `requests.jsonl` (next to this file), and reports a pass/fail table. It always runs with `PAPERLESS_MCP_READ_ONLY=true`, so it can't change the library.
+This builds the server, drives it over stdio with the JSON-RPC requests in `requests.jsonl` (next to this file), and reports a pass/fail table. It always runs with the default call policy (`read-only|op.onlyReads`), so it can't change the library; it unsets `PAPERLESS_MCP_POLICIES` to make sure.
 
 ## Before you start
 
@@ -25,7 +25,7 @@ If either is missing, stop and ask the user to set them in this session, for exa
 2. **Run** the requests, writing the responses and the server's log to the session's scratchpad (shown as SCRATCH below). The `sleep` keeps stdin open until the slow calls (the 3s timeout) have answered:
 
    ```sh
-   (cat .claude/skills/smoke-test/requests.jsonl; sleep 8) | PAPERLESS_MCP_READ_ONLY=true PAPERLESS_MCP_EXEC_TIMEOUT=3s PAPERLESS_MCP_EXEC_RESULT_MAX_BYTES=8KiB ./paperless-ngx-mcp-code-mode mcp > SCRATCH/responses.jsonl 2> SCRATCH/server.log
+   (cat .claude/skills/smoke-test/requests.jsonl; sleep 8) | env -u PAPERLESS_MCP_POLICIES PAPERLESS_MCP_EXEC_TIMEOUT=3s PAPERLESS_MCP_EXEC_RESULT_MAX_BYTES=8KiB ./paperless-ngx-mcp-code-mode mcp > SCRATCH/responses.jsonl 2> SCRATCH/server.log
    ```
 
 3. **Check** each response, matched by `id` (they can arrive out of order), with `jq`. For a tool call, `result.content[0].text` is the tool's output, and for `execute` it is JSON: `{result, logs?, calls, truncated?, hint?}` on success, or `{error, logs?, calls}` with `result.isError: true`.
@@ -39,7 +39,7 @@ If either is missing, stop and ask the user to set them in this session, for exa
    | 20 | execute: count | `result.documents` is a number; report it |
    | 21 | execute: paginate | `result.tags` is a number, and `calls` is the number of pages (at least 1) |
    | 22 | execute: ValidationError | `result` is `["ValidationError", "params.tags__id__al", [...]]` and the suggestions include `tags__id__all` |
-   | 23 | execute: read-only | `result` is `"ReadOnlyError"` |
+   | 23 | execute: read-only | `result` is `"RefusedError"` |
    | 24 | execute: allow-listed POST | `result` is a list of `selected_*` keys, or `"no documents to select"` (pass, but say so) |
    | 25 | execute: timeout | `isError`, and `error` is `the script ran out of time (limit 3s)` |
    | 26 | execute: truncation | `truncated` is true, `hint` is set, and the text is about 8KiB |

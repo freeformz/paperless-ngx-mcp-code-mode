@@ -46,7 +46,7 @@ The users are LLM agents: Claude, OpenAI and Google models, running in MCP clien
 | API spec source | Fetched **live** from the instance's `/api/schema/` at startup, with the processed form **cached on disk** keyed by schema hash | See section 5.1. |
 | API binding | **Typed per-operation functions**: `api.<operationId>(params?, body?)` | Generated at runtime from the spec. See 5.4.1. |
 | Search engine | [bleve](https://github.com/blevesearch/bleve) index, plus an optional JS mode over the spec | See section 5.2. |
-| Write safety | Read-only by default: every non-GET/HEAD operation is blocked, except an explicit allow-list of POSTs that only read. `PAPERLESS_MCP_READ_ONLY=false` allows writes | See 5.4. A client that can write should be an explicit choice. |
+| Write safety | Call policies: [CEL](https://cel.dev) expressions in `PAPERLESS_MCP_POLICIES` that every `api.*` call must satisfy. The default, `read-only\|op.onlyReads`, blocks every non-GET/HEAD operation except an explicit allow-list of POSTs that only read | See 5.4. A client that can write should be an explicit choice, and can be narrowed to the writes it needs. |
 | Binary I/O | Files on disk | Downloads go to `PAPERLESS_MCP_DOWNLOAD_DIR` and return a path. Uploads take a local path, which must be under `PAPERLESS_MCP_UPLOAD_DIRS`. |
 | Configuration | All env handling goes through [caarlos0/env](https://github.com/caarlos0/env) | See 5.5. |
 | Execute output | Both: the script's `return` value is the main result, and `console.log` output is attached | |
@@ -103,7 +103,7 @@ Input: `{ query?: string, code?: string, limit?: number }`. Exactly one of `quer
   - Identifiers are split into words at `_`, `/`, punctuation, case changes and acronym ends (`AISuggestions` is "ai suggestions"). Each name field is indexed twice: stemmed with bleve's `en` analyzer for match queries, and lowercased only, with stop words kept, for fuzzy and prefix queries. Names weigh 3, parameters and verbs 2, the description 1.
   - Each query word is a disjunction of a match query, a fuzzy query (1 edit for 4 or 5 letters, 2 for 6 or more, first letter fixed, so a typo in the first letter or a transposition may miss) and a prefix query (3 letters or more). Operations matching every word come first, then those matching some. An exact operationId ranks first. Ties are broken by id.
   - Input: `{query, limit?}`. `limit` is 1 to 50, default 10. A query with no words, over 10 words or over 200 characters is an error; no hits is a normal result that suggests other words.
-  - Output is plain text, one operation per line, best first: `operationId METHOD path — description`, the description's first line cut to about 100 characters (no operation in 3.5.1 has a summary), then `[write]`, `[blocked]` (read-only mode) and `[deprecated]` where they apply. There is no score.
+  - Output is plain text, one operation per line, best first: `operationId METHOD path — description`, the description's first line cut to about 100 characters (no operation in 3.5.1 has a summary), then `[write]`, `[blocked]` (some call policy refuses every call of it) and `[deprecated]` where they apply. There is no score.
   - `testdata/golden/search.txt` holds the top 5 of a set of typical queries, and the test asserts each finds its expected operation in the top 3 ("add tag" → `bulk_edit` in the top 5).
   - Until code mode (#15), the input has no `code`.
 - **Code mode:** JS runs in a sandbox using the *search* binding profile:
@@ -123,14 +123,14 @@ Input: `{ operation: string, depth?: integer }`.
 Output is plain text:
 - The TS signature of `api.<operationId>`, with JSDoc taken from the summary and description, rendered by `spec.Renderer` at the requested depth; for a schema, its declaration.
 - `Notes:`, with the lines that apply:
-  - write, and whether read-only mode blocks it;
+  - write, and each call policy that blocks it or may refuse it;
   - binary response, with what the call returns (`DownloadedFile`);
   - paginated, with a hint to use `api.paginate`;
   - multipart upload, with the file-path convention;
   - deprecated.
 - `Types by name:`, the types left as names, each of which `describe` can show.
 
-Every failure is a tool result with `isError`, which the model sees, rather than a protocol error. A name that is neither an operation nor a schema is an error. The error suggests up to 5 close names from the search index (`server.Options.Suggest`): a fuzzy match of the whole name (2 edits) and of its words, over operationIds and schema names, so `documents_lst` suggests `documents_list` and `Documnet` suggests `Document`. Whether an operation is blocked comes from `server.ReadOnly`, which `search`, `describe` and the binding share, so they agree. In read-only mode, `describe` says why an allow-listed POST isn't blocked: "Allowed in read-only mode: <reason>."
+Every failure is a tool result with `isError`, which the model sees, rather than a protocol error. A name that is neither an operation nor a schema is an error. The error suggests up to 5 close names from the search index (`server.Options.Suggest`): a fuzzy match of the whole name (2 edits) and of its words, over operationIds and schema names, so `documents_lst` suggests `documents_list` and `Documnet` suggests `Document`. What `search` and `describe` say of the policies comes from evaluating them at startup with `params` and `body` unknown (see "Call policies" in 5.4), so they agree with the binding. `describe` says why an allow-listed POST only reads: "Write method, but <reason> op.onlyReads is true for it, so the default policy allows it."
 
 There is no size cap: the output is the API's real surface. With 3.5.1, the largest outputs are `documents_list` at depth 0 (about 5.2KB, 114 query parameters, which depth doesn't change) and `SearchResult` at depths 1 to 3 (about 9.4KB, 15KB and 16.3KB). `TestDescribeEverything` logs them. `testdata/golden/describe.txt` shows a few operations and schemas at the default depth.
 
@@ -172,8 +172,8 @@ Every operation is called as `api.<operationId>(params?, body?)` and returns a P
 - **Errors** (scripts can `try/catch` any of these, and test them with `instanceof`):
   - A non-2xx response throws an `ApiError` with `status`, `operationId`, `method`, `path` and `body` (parsed if JSON, else text cut to 4KiB), and a message such as `documents_retrieve: 404 Not Found: {"detail":"…"}`. A failure to get a response at all (connection refused, timeout, DNS) is an `ApiError` with `status: 0`. Nothing is retried. The token is removed from every message and body.
   - A validation failure throws one `ValidationError` with `operationId` and `problems`, each `{path, message, suggestions?}`, such as `{path: "params.tags__id__all[1]", message: "must be an integer, got the string \"x\""}`.
-  - A write in read-only mode throws a `ReadOnlyError` with `operationId`.
-  - What needs #14 throws a `NotSupportedError` with `operationId` and `reason`.
+  - A call that a call policy refuses throws one `RefusedError` with `operationId`, `refusals` (each `{policy, message}`) and, when the arguments are also invalid, `problems` as in `ValidationError`.
+  - What needs #14 throws a `NotSupportedError` with `operationId` and `reason`, after validation and the call policies, so a refused or invalid call reports that first.
 
 The examples below use real operationIds from the paperless-ngx 3.5 schema.
 
@@ -229,8 +229,8 @@ api.documents_partial_update(params: { id: number }, body: PatchedDocumentReques
 
 **The tool** (`internal/server`, #13):
 - Its input is `{code: string}`. Its description gives the configured limits and the error classes a script can catch with `instanceof`.
-- Annotations: `openWorldHint: true` and `idempotentHint: false`. In read-only mode it also has `readOnlyHint: true` and `destructiveHint: false`; otherwise `destructiveHint: true`.
-- `server.Options.Runtime` is the sandbox with the binding installed. `main` builds it from `cfg.Exec` and gives the binding `server.ReadOnly(cfg.ReadOnly)`. The MCP request's context is the run's parent, so cancelling the request stops the script.
+- Annotations: `openWorldHint: true` and `idempotentHint: false`. When the call policies refuse every operation that isn't `op.onlyReads`, whatever its arguments (as the default does), it also has `readOnlyHint: true` and `destructiveHint: false`; otherwise `destructiveHint: true`.
+- `server.Options.Runtime` is the sandbox with the binding installed. `main` builds it from `cfg.Exec` and gives the binding `cfg.Policies`. The MCP request's context is the run's parent, so cancelling the request stops the script.
 - Each execute logs one info line (`msg=execute`) with its outcome, call count, `truncated` and duration. It never logs the code, the result or the logs, which can hold document contents.
 
 **Isolation:**
@@ -248,9 +248,19 @@ api.documents_partial_update(params: { id: number }, body: PatchedDocumentReques
 - An error from a host call is rethrown with the stack of the call site, captured before the `await`.
 - `Config.Script` is JavaScript run after the host functions are installed and before the user's code, for helpers written in JavaScript such as `api.paginate`. The namespaces (`api`) are then frozen, and, with `Config.Missing`, put behind a `Proxy` that throws a `TypeError` for a member they lack.
 
-**Read-only mode:**
-- Read-only mode is on by default; `PAPERLESS_MCP_READ_ONLY=false` turns it off. While it is on, calling any `isWrite` operation throws `ReadOnlyError` before any request is sent, except for the POSTs that only read, below. The binding takes `server.ReadOnly(on)` as its `Blocked` func, and `search` and `describe` use the same func, so they agree. `isWrite` itself stays method-based, so allowed operations keep `[write]`, but never get `[blocked]`.
-- The allow-list is compiled into `internal/server` by operationId, each with its reason, and can't be configured. Each entry was checked against paperless-ngx 3.5.1's view code, and the first two in an integration test that calls them in read-only mode and sees nothing change (`bulk_download` can't be called until #14):
+**Call policies:**
+- `PAPERLESS_MCP_POLICIES` holds the call policies: one `NAME|EXPRESSION` per line, split at the first `|` and trimmed. Names are `[a-z0-9_-]+` and unique. Blank lines and lines starting with `#` are skipped. `NONE` alone means no policies, so every call is allowed; `NONE` with other lines is an error, and so is a list with no policies. The parse reports every bad line at once.
+- Each expression is [CEL](https://cel.dev) (`cel.dev/cel-go`), compiled and type-checked at startup, and must be a bool. It sees:
+  - `op`: the operation, `{operationId, method, path, tags, isWrite, onlyReads}`. `onlyReads` is true for reads and for the allow-listed POSTs below.
+  - `params`: the call's path and query parameters, a `map(string, dyn)`, after validation. Numbers are ints or doubles.
+  - `body`: the request body, `dyn`, `null` when the call has none.
+- Unset, the list is the built-in `read-only|op.onlyReads`, so the server is read-only by default. Setting the variable replaces it.
+- Every policy runs on every call, before anything is sent, and the call needs all of them to allow it. The refusals and any validation problems come back together in one `RefusedError`. An evaluation error (such as `body.method` on a body without `method`) or going over the cost limit refuses the call. When the arguments fail validation, a policy that needs `params` or `body` is skipped: only a policy that can decide from `op` refuses.
+- A refusal says `refused by policy NAME: <expression, cut to about 300 characters>`. The built-in policy's says "X is a write, and the server is read-only by default. To allow writes, set PAPERLESS_MCP_POLICIES (see the README)."
+- At startup every policy is evaluated for every operation with `params` and `body` unknown (CEL partial evaluation), giving each a verdict: allows, may refuse, or refuses. `search` marks `[blocked]` where some policy always refuses; `describe` notes "Blocked by policy NAME" or "May be refused by policy NAME, depending on params or body"; `execute`'s annotations come from the same verdicts; and `mcp` logs one line per policy with its counts, and a warning for `NONE`.
+- `isWrite` stays method-based, so allowed operations keep `[write]`.
+- `internal/policy` holds the parser, the evaluation and the allow-list. It imports nothing of this module's, so `config` can use `policy.Set` as a field type.
+- The `op.onlyReads` allow-list is compiled into `internal/policy` by operationId, each with its reason, and can't be configured. Each entry was checked against paperless-ngx 3.5.1's view code, and the first two in an integration test that calls them under the default policy and sees nothing change (`bulk_download` can't be called until #14):
   - `documents_selection_data_create`: counts tags, correspondents, document types, storage paths and custom fields across the selected documents.
   - `storage_paths_test`: renders a storage-path template against a document.
   - `bulk_download`: builds a ZIP of the selected documents (in a temporary file it deletes). It is binary, so it throws `NotSupportedError` until #14.
@@ -270,7 +280,7 @@ api.documents_partial_update(params: { id: number }, body: PatchedDocumentReques
 | Result size | `PAPERLESS_MCP_EXEC_RESULT_MAX_BYTES` | `24KiB`, roughly 6k tokens; at least `8KiB` |
 | Log size | `PAPERLESS_MCP_EXEC_LOG_MAX_BYTES` | `8KiB`; at least `8KiB` |
 
-- Every `api.*` call counts against the call limit, including those rejected by validation or read-only mode; `api.paginate` counts one per page.
+- Every `api.*` call counts against the call limit, including those rejected by validation or a call policy; `api.paginate` counts one per page.
 - If a limit is breached, execution stops and the tool returns a structured error, along with any logs captured so far.
 - The wall time is one deadline over the whole execute. It interrupts running JavaScript, cancels in-flight host calls and `sleep`, and the runtime waits for every goroutine before returning. The timeout and the call limit are recorded in Go and checked before the script's own outcome, so a script can't catch them, not even with `finally { return }`.
 - A script waiting on a promise that nothing can settle (no host call or timer in flight) fails at once.
@@ -297,7 +307,7 @@ A variable that is set but empty counts as unset.
 |---|---|---|---|
 | `PAPERLESS_URL` | yes | `BaseURL`: absolute `http`/`https` URL with a host. No credentials, query or fragment. A trailing `/` is dropped. | |
 | `PAPERLESS_TOKEN` | yes | `Token`: not blank. Redacted in every `fmt`, `slog` and JSON output; only `Reveal()` returns it. The variable is removed from the process environment after it is read. | |
-| `PAPERLESS_MCP_READ_ONLY` | | `bool` | `true` |
+| `PAPERLESS_MCP_POLICIES` | | `policy.Set`: one `NAME\|EXPRESSION` per line, or `NONE` alone. Every expression must compile and be a bool; see "Call policies" in 5.4 | `read-only\|op.onlyReads` |
 | `PAPERLESS_MCP_CACHE_DIR` | | `AbsPath`: absolute; need not exist. Each instance gets a folder under it | user cache dir (see 5.1) |
 | `PAPERLESS_MCP_DOWNLOAD_DIR` | | `AbsPath` | temporary directory |
 | `PAPERLESS_MCP_UPLOAD_DIRS` | | `UploadDirs`: list split by the platform list separator (`:` on Unix, `;` on Windows). Every entry must be an absolute, existing directory, stored with symlinks resolved. If any entry is bad, startup fails. | none (uploads disabled) |
@@ -343,7 +353,7 @@ Known so far, from the 3.5 schema:
 
 ## 6. Non-functional requirements
 
-- **Context cost:** the three tool definitions together with the instructions should total under about 2k tokens. Measure this against the existing server and record both numbers. With #13, `describe`'s definition is 793 bytes, `search`'s 632 bytes, `execute`'s 854 bytes (with the default limits) and the instructions 967 bytes: 3,246 bytes, about 800 tokens. `TestBudget` logs them and caps each one.
+- **Context cost:** the three tool definitions together with the instructions should total under about 2k tokens. Measure this against the existing server and record both numbers. With #32, `describe`'s definition is 793 bytes, `search`'s 632 bytes, `execute`'s 893 bytes (with the default limits) and the instructions 967 bytes: 3,285 bytes, about 820 tokens. `TestBudget` logs them and caps each one.
 - **Startup:** a warm cache starts in under about 1s, excluding the schema fetch. A cold cache starts in under about 5s.
 - **Build:** pure Go with `CGO_ENABLED=0`. Cross-compiles for darwin, linux and windows on amd64 and arm64, like the existing goreleaser setup.
 - **Security:** follows the isolation rules in 5.4. Redirects are never followed: a 3xx is an error that names where `PAPERLESS_URL` redirects. The client refuses any request outside `PAPERLESS_URL`'s origin, and ignores `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`, so the token goes nowhere else. A caller's own `Accept` header gets the pinned `version` added to each media range that lacks one. The token is redacted from logs and errors.

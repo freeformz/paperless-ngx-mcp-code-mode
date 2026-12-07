@@ -21,7 +21,7 @@ These are from the PRD. Don't drift from them without updating it.
 - **API spec:** fetched live from `{PAPERLESS_URL}/api/schema/` at startup. If the fetch fails, the server exits non-zero. The processed artifacts (operation model and `.d.ts`) are cached on disk; the bleve index is built in memory at startup, keyed by `sha256(schema) + processorVersion`. Bump `spec.ProcessorVersion` whenever their format changes; `TestProcessorVersion` fails when a golden file changes without a bump.
 - **Sandbox:** JS/TS runs on `goja`, behind the engine-neutral `sandbox.Runtime` interface, and TypeScript types are stripped with esbuild. Each call gets a fresh VM. There is no network, filesystem or env access, and the API token never enters the sandbox. There is no memory limit: users bound the server's memory with OS tools. `testdata/golden/sandbox-globals.txt` lists every global a script can reach; review any change to it.
 - **Typed binding:** `api.<operationId>(params?, body?)`. `params` is a flat object of path and query parameters, named exactly as in the spec; `body` is the request body. The host validates every call against the spec before sending it, and unknown parameters are errors.
-- **Read-only mode:** on by default; `PAPERLESS_MCP_READ_ONLY=false` allows writes. While it is on, write operations are blocked, except those on an explicit allow-list of read-only POSTs.
+- **Call policies:** `PAPERLESS_MCP_POLICIES` holds CEL expressions (`internal/policy`) that every `api.*` call must satisfy, all of them run on every call, and an evaluation error refuses. The default, `read-only|op.onlyReads`, blocks every write except an explicit allow-list of read-only POSTs; `NONE` allows every call.
 - **Uploads:** an upload's local path must be inside `PAPERLESS_MCP_UPLOAD_DIRS`.
 
 ## Build and test
@@ -42,13 +42,14 @@ go test ./internal/sandbox -run TestRunGlobalsGolden -update          # regenera
 go test ./internal/spec -run TestName   # run a single test
 ```
 
-The `smoke-test` skill (`.claude/skills/smoke-test`, started only by the user) builds the server and checks `search`, `describe` and `execute` against a live instance, in read-only mode.
+The `smoke-test` skill (`.claude/skills/smoke-test`, started only by the user) builds the server and checks `search`, `describe` and `execute` against a live instance, under the default read-only policy.
 
 ## Layout
 
 - `cmd/paperless-ngx-mcp-code-mode/` holds the cobra CLI. `mcp` parses the config, fetches the schema, then loads the operation model and TypeScript declarations from the cache or builds and caches them, and serves MCP on stdio until stdin closes or a signal arrives. `stdio_test.go` runs the real command against `paperlesstest.Start` by re-executing the test binary.
 - `internal/` holds the packages below. Each one is created by the issue that needs it, so there are no empty placeholders:
   - `config`: the env config, built on caarlos0/env, with self-validating field types
+  - `policy`: the call policies of `PAPERLESS_MCP_POLICIES`: parsing, CEL compilation, per-call `Check`, startup `Classify` by partial evaluation, and the `op.onlyReads` allow-list. It imports nothing internal, so `config` can use `policy.Set` (#32)
   - `paperless`: the HTTP client: token and pinned API version on every request, requests only to `PAPERLESS_URL`'s origin, no redirects followed, no proxy, no token in errors (#4)
   - `spec`: schema fetch, the normalized model (`Build`, on kin-openapi, with `fixes.go` for known schema mistakes), `.d.ts` generation the disk cache (#4–#7), and `internalDocstrings`, the Django docstrings dropped from descriptions (#9)
   - `server`: the MCP server, its instructions and its tools: `describe` (#8), `search` (#9) and `execute` (#13), which runs code in the sandbox that `main` builds with the binding and passes as `Options.Runtime`. Tool failures are tool results (`isError`), never protocol errors
