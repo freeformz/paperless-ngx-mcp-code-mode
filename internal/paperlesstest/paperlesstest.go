@@ -18,6 +18,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -162,6 +163,49 @@ func (i *Instance) NewRequest(ctx context.Context, method, path string, body io.
 	req.Header.Set("Authorization", "Token "+i.Token)
 	req.Header.Set("Accept", paperless.Accept)
 	return req, nil
+}
+
+// UploadText uploads a text file as a document and waits until paperless
+// has consumed it.
+func (i *Instance) UploadText(t *testing.T, name, text string) {
+	t.Helper()
+	var body bytes.Buffer
+	fmt.Fprintf(&body, "--b\r\nContent-Disposition: form-data; name=\"document\"; filename=%q\r\n"+
+		"Content-Type: text/plain\r\n\r\n%s\r\n--b--\r\n", name, text)
+	req, err := i.NewRequest(t.Context(), http.MethodPost, "/api/documents/post_document/", &body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "multipart/form-data; boundary=b")
+	if status, out := send(t, req); status != http.StatusOK {
+		t.Fatalf("upload: %d %s", status, out)
+	}
+	deadline := time.Now().Add(2 * time.Minute)
+	for time.Now().Before(deadline) {
+		req, err := i.NewRequest(t.Context(), http.MethodGet, "/api/documents/?fields=id", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, out := send(t, req); !strings.Contains(out, `"count":0`) {
+			return
+		}
+		time.Sleep(time.Second)
+	}
+	t.Fatal("paperless didn't consume the upload in time")
+}
+
+func send(t *testing.T, req *http.Request) (int, string) {
+	t.Helper()
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	out, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp.StatusCode, string(out)
 }
 
 // fetchToken exchanges a username and password for an API token.

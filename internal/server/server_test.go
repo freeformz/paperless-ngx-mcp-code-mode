@@ -161,8 +161,10 @@ func TestTools(t *testing.T) {
 	if want := []string{"describe", "execute", "search"}; !slices.Equal(names, want) {
 		t.Errorf("tools %v, want %v", names, want)
 	}
-	if text, isErr := call(t, c, "execute", map[string]any{}); !isErr || !strings.Contains(text, "not implemented yet") {
-		t.Errorf("execute: %q, error %v", text, isErr)
+	for _, args := range []map[string]any{{}, {"code": 7}, {"code": "return 1", "extra": true}} {
+		if text, isErr := call(t, c, "execute", args); !isErr || !strings.Contains(text, "input schema validation failed") {
+			t.Errorf("execute(%v): %q, isError %v; want the input rejected", args, text, isErr)
+		}
 	}
 }
 
@@ -495,7 +497,15 @@ func TestBudget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("instructions: %d bytes; describe definition: %d bytes; search definition: %d bytes", len(Instructions), len(def), len(sdef))
+	edef, err := json.Marshal(newExecuteTool(Options{Limits: testLimits}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("instructions: %d bytes; describe definition: %d bytes; search definition: %d bytes; execute definition: %d bytes; total %d",
+		len(Instructions), len(def), len(sdef), len(edef), len(Instructions)+len(def)+len(sdef)+len(edef))
+	if len(edef) > 1200 {
+		t.Errorf("the execute definition is %d bytes, over the 1200 budget", len(edef))
+	}
 	if len(sdef) > 1200 {
 		t.Errorf("the search definition is %d bytes, over the 1200 budget", len(sdef))
 	}

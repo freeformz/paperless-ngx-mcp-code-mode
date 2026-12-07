@@ -44,7 +44,9 @@ type mcpProcess struct {
 	nextID int
 }
 
-func startMCP(t *testing.T, p *paperlesstest.Instance, cacheDir string) *mcpProcess {
+// startMCP starts the mcp command against p, with env (KEY=value) added to
+// its environment.
+func startMCP(t *testing.T, p *paperlesstest.Instance, cacheDir string, env ...string) *mcpProcess {
 	t.Helper()
 	cmd := exec.Command(os.Args[0], "mcp")
 	for _, kv := range os.Environ() {
@@ -54,6 +56,7 @@ func startMCP(t *testing.T, p *paperlesstest.Instance, cacheDir string) *mcpProc
 	}
 	cmd.Env = append(cmd.Env, runMainEnv+"=1", "PAPERLESS_URL="+p.URL, "PAPERLESS_TOKEN="+p.Token,
 		"PAPERLESS_MCP_CACHE_DIR="+cacheDir)
+	cmd.Env = append(cmd.Env, env...)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -207,4 +210,121 @@ func TestServeStdio(t *testing.T) {
 	if log := second.stderr.String(); !strings.Contains(log, "cache hit") || !strings.Contains(log, "stopped") {
 		t.Errorf("second start: want a cache hit and a clean stop:\n%s", log)
 	}
+}
+
+// execute calls the execute tool and returns its text and isError.
+func (mp *mcpProcess) execute(code string) (string, bool) {
+	mp.t.Helper()
+	res := mp.request("tools/call", map[string]any{"name": "execute", "arguments": map[string]any{"code": code}})
+	var call struct {
+		IsError bool `json:"isError"`
+		Content []struct {
+			Text string `json:"text"`
+		} `json:"content"`
+	}
+	if err := json.Unmarshal(res, &call); err != nil || len(call.Content) != 1 {
+		mp.t.Fatalf("execute: %s (%v)", res, err)
+	}
+	return call.Content[0].Text, call.IsError
+}
+
+// executeFailure calls execute with code that must fail, and returns the
+// failure.
+func (mp *mcpProcess) executeFailure(code string) (failure struct {
+	Error string `json:"error"`
+	Logs  string `json:"logs"`
+	Calls int    `json:"calls"`
+}) {
+	mp.t.Helper()
+	text, isErr := mp.execute(code)
+	if !isErr {
+		mp.t.Fatalf("execute succeeded: %s", text)
+	}
+	if err := json.Unmarshal([]byte(text), &failure); err != nil {
+		mp.t.Fatalf("execute failure isn't JSON: %s", text)
+	}
+	return failure
+}
+
+// TestExecuteStdio runs execute through the real mcp command against the
+// real image: with the defaults, in read-only mode, and with tight limits.
+func TestExecuteStdio(t *testing.T) {
+	p := paperlesstest.Start(t)
+	p.UploadText(t, "note.txt", "a note")
+	cache := t.TempDir()
+
+	t.Run("defaults", func(t *testing.T) {
+		mp := startMCP(t, p, cache)
+		mp.initialize()
+		text, isErr := mp.execute(`
+for (const name of ["alpha", "beta", "gamma"]) await api.tags_create({}, { name });
+const names = [];
+for await (const t of api.paginate("tags_list", { page_size: 2, ordering: "name" })) names.push(t.name);
+console.log("found", names.length);
+return names;
+`)
+		if want := `{"result":["alpha","beta","gamma"],"logs":"found 3","calls":5}`; isErr || text != want {
+			t.Errorf("execute = %s (isError %v), want %s", text, isErr, want)
+		}
+
+		f := mp.executeFailure("console.log(\"before\");\nawait api.tags_retrieve({ id: 99999 });")
+		if !strings.HasPrefix(f.Error, "ApiError: tags_retrieve: 404 Not Found") || !strings.Contains(f.Error, "at script.ts:2:") ||
+			f.Logs != "before" || f.Calls != 1 {
+			t.Errorf("uncaught 404: %+v", f)
+		}
+
+		if f := mp.executeFailure("const x = 1;\nconst y = ;"); !strings.HasPrefix(f.Error, "SyntaxError") || !strings.Contains(f.Error, "const y = ;") ||
+			!strings.Contains(f.Error, "at script.ts:2:11") {
+			t.Errorf("syntax error: %+v", f)
+		}
+
+		if err := mp.stdin.Close(); err != nil {
+			t.Fatal(err)
+		}
+		mp.wait()
+		log := mp.stderr.String()
+		for _, w := range []string{"msg=execute outcome=ok calls=5", "msg=execute outcome=ApiError calls=1", "msg=execute outcome=SyntaxError"} {
+			if !strings.Contains(log, w) {
+				t.Errorf("log lacks %q:\n%s", w, log)
+			}
+		}
+		if strings.Contains(log, p.Token) || strings.Contains(log, "alpha") {
+			t.Errorf("the log leaks the token or a result:\n%s", log)
+		}
+	})
+
+	t.Run("read-only", func(t *testing.T) {
+		mp := startMCP(t, p, cache, "PAPERLESS_MCP_READ_ONLY=true")
+		mp.initialize()
+		text, isErr := mp.execute(`
+const out = [];
+try { await api.tags_create({}, { name: "zeta" }); } catch (e) { out.push(e instanceof ReadOnlyError); }
+const doc = (await api.documents_list({ fields: ["id"] })).results[0].id;
+out.push(typeof (await api.storage_paths_test({}, { document: doc, path: "{{ title }}" })));
+return out;
+`)
+		if want := `{"result":[true,"string"],"calls":3}`; isErr || text != want {
+			t.Errorf("execute = %s (isError %v), want %s", text, isErr, want)
+		}
+	})
+
+	t.Run("tight limits", func(t *testing.T) {
+		mp := startMCP(t, p, cache, "PAPERLESS_MCP_EXEC_TIMEOUT=1s", "PAPERLESS_MCP_EXEC_RESULT_MAX_BYTES=8KiB", "PAPERLESS_MCP_EXEC_MAX_CALLS=3")
+		mp.initialize()
+		if f := mp.executeFailure("await sleep(5000);"); f.Error != "the script ran out of time (limit 1s)" {
+			t.Errorf("timeout: %+v", f)
+		}
+		text, isErr := mp.execute(`return Array.from({ length: 3000 }, (_, i) => "item " + i);`)
+		var big struct {
+			Result    []any  `json:"result"`
+			Truncated bool   `json:"truncated"`
+			Hint      string `json:"hint"`
+		}
+		if err := json.Unmarshal([]byte(text), &big); err != nil || isErr || !big.Truncated || big.Hint == "" || len(text) > 8<<10+1024 {
+			t.Errorf("large result (%d bytes, isError %v): %.300s", len(text), isErr, text)
+		}
+		if f := mp.executeFailure("for (let i = 0; i < 4; i++) await api.tags_list({ page_size: 1 });"); !strings.Contains(f.Error, "too many API calls (limit 3)") || f.Calls < 3 {
+			t.Errorf("call limit: %+v", f)
+		}
+	})
 }

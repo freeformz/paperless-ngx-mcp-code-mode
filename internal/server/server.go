@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"slices"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
 
+	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/sandbox"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/spec"
 )
 
@@ -39,6 +41,15 @@ type Options struct {
 	// operations that ReadOnly(true) blocks, and describe says why an
 	// allow-listed POST isn't blocked.
 	ReadOnly bool
+	// Runtime runs execute's code, with the typed binding installed. Nil
+	// makes execute return an error.
+	Runtime sandbox.Runtime
+	// Limits are the Runtime's limits, which execute's description gives.
+	// Required with a Runtime.
+	Limits sandbox.Limits
+	// Logger gets one line per execute: its outcome, calls and duration,
+	// never the code, result or logs. Nil logs nothing.
+	Logger *slog.Logger
 	// Search returns the operationIds of up to limit operations matching
 	// query, best first. Required.
 	Search func(ctx context.Context, query string, limit int) ([]string, error)
@@ -91,6 +102,13 @@ func New(opts Options) (*server.MCPServer, error) {
 	if opts.Search == nil {
 		return nil, errors.New("no search index")
 	}
+	if opts.Runtime != nil && opts.Limits == (sandbox.Limits{}) {
+		return nil, errors.New("a Runtime needs its Limits")
+	}
+	log := opts.Logger
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
 	ops := make(map[string]spec.Operation, len(opts.Artifacts.Model.Operations))
 	for _, op := range opts.Artifacts.Model.Operations {
 		ops[op.ID] = op
@@ -106,7 +124,7 @@ func New(opts Options) (*server.MCPServer, error) {
 	)
 	s.AddTool(describeTool, d.handle)
 	s.AddTool(searchTool, d.search)
-	s.AddTool(executeTool, notYet("execute is not implemented yet (#10)."))
+	s.AddTool(newExecuteTool(opts), (&executor{rt: opts.Runtime, log: log}).handle)
 	return s, nil
 }
 
@@ -144,17 +162,6 @@ var searchTool = mcp.NewTool("search",
 	mcp.WithIdempotentHintAnnotation(true),
 	mcp.WithOpenWorldHintAnnotation(false),
 )
-
-// The placeholder until #10.
-var executeTool = mcp.NewTool("execute",
-	mcp.WithDescription("Run code against the API. Not implemented yet."),
-)
-
-func notYet(msg string) server.ToolHandlerFunc {
-	return func(context.Context, mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		return mcp.NewToolResultError(msg), nil
-	}
-}
 
 type describer struct {
 	opts Options

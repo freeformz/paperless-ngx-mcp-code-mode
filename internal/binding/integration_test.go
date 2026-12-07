@@ -1,12 +1,7 @@
 package binding
 
 import (
-	"bytes"
-	"io"
-	"net/http"
-	"strings"
 	"testing"
-	"time"
 
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/paperlesstest"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/server"
@@ -16,7 +11,7 @@ import (
 // paperless-ngx.
 func TestAgainstPaperless(t *testing.T) {
 	in := paperlesstest.Start(t)
-	uploadText(t, in, "invoice.txt", "an invoice")
+	in.UploadText(t, "invoice.txt", "an invoice")
 	b, err := New(model(t), client(t, in.URL, in.Token), Options{})
 	if err != nil {
 		t.Fatal(err)
@@ -112,47 +107,4 @@ return [Array.isArray(sel.selected_tags), typeof path];
 			t.Errorf("state changed:\nbefore %s\nafter  %s", before, after)
 		}
 	})
-}
-
-// uploadText uploads a text file as a document and waits until paperless
-// has consumed it.
-func uploadText(t *testing.T, in *paperlesstest.Instance, name, text string) {
-	t.Helper()
-	var body bytes.Buffer
-	body.WriteString("--b\r\nContent-Disposition: form-data; name=\"document\"; filename=\"" + name + "\"\r\n" +
-		"Content-Type: text/plain\r\n\r\n" + text + "\r\n--b--\r\n")
-	req, err := in.NewRequest(t.Context(), http.MethodPost, "/api/documents/post_document/", &body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	req.Header.Set("Content-Type", "multipart/form-data; boundary=b")
-	if status, out := send(t, req); status != http.StatusOK {
-		t.Fatalf("upload: %d %s", status, out)
-	}
-	deadline := time.Now().Add(2 * time.Minute)
-	for time.Now().Before(deadline) {
-		req, err := in.NewRequest(t.Context(), http.MethodGet, "/api/documents/?fields=id", nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, out := send(t, req); !strings.Contains(out, `"count":0`) {
-			return
-		}
-		time.Sleep(time.Second)
-	}
-	t.Fatal("paperless didn't consume the upload in time")
-}
-
-func send(t *testing.T, req *http.Request) (int, string) {
-	t.Helper()
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	out, err := io.ReadAll(resp.Body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return resp.StatusCode, string(out)
 }

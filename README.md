@@ -1,6 +1,6 @@
 # paperless-ngx-mcp-code-mode
 
-> **Status: exploratory / pre-alpha.** `search` and `describe` work; `execute` is still a placeholder. The design is in [docs/PRD.md](docs/PRD.md).
+> **Status: exploratory / pre-alpha.** `search`, `describe` and `execute` work. Uploads and downloads come with [#14](https://github.com/freeformz/paperless-ngx-mcp-code-mode/issues/14). The design is in [docs/PRD.md](docs/PRD.md).
 
 This is a "code mode" [MCP](https://modelcontextprotocol.io) server for [Paperless-ngx](https://github.com/paperless-ngx/paperless-ngx), written in Go.
 
@@ -31,7 +31,7 @@ go install github.com/freeformz/paperless-ngx-mcp-code-mode/cmd/paperless-ngx-mc
 
 `paperless-ngx-mcp-code-mode mcp` is the MCP server, over stdio. At startup it checks the configuration, fetches your instance's API schema (which also checks the token and that the instance supports API version 10), validates it, and builds the operation model and the TypeScript declarations, or loads them from its cache. Any problem exits non-zero with a message saying what to fix. It then serves MCP on stdin and stdout until stdin closes or it gets a signal; logs go to stderr.
 
-`search({query: "add tag to documents"})` lists matching operations, one per line (`bulk_edit POST /api/documents/bulk_edit/ — Perform a bulk edit operation on a list of documents [write]`), and tolerates typos. `describe({operation: "documents_list", depth: 1})` returns an operation's TypeScript signature with notes, and `describe({operation: "Document"})` a schema; a misspelled name gets "did you mean" suggestions. `execute` still returns "not implemented yet": the sandbox (#10) and the typed `api` binding (#11) are built, and [#13](https://github.com/freeformz/paperless-ngx-mcp-code-mode/issues/13) wires them into the tool.
+`search({query: "add tag to documents"})` lists matching operations, one per line (`bulk_edit POST /api/documents/bulk_edit/ — Perform a bulk edit operation on a list of documents [write]`), and tolerates typos. `describe({operation: "documents_list", depth: 1})` returns an operation's TypeScript signature with notes, and `describe({operation: "Document"})` a schema; a misspelled name gets "did you mean" suggestions. `execute({code})` runs the script and returns `{result, calls}`, plus `logs` when it logged anything, and `truncated` and `hint` when the result had to be cut to fit. A failing script returns `{error, calls}` and any logs, with the stack mapped to the script's own lines.
 
 An MCP client configuration, for example Claude Code's `.mcp.json`:
 
