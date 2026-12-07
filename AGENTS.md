@@ -21,7 +21,7 @@ These are from the PRD. Don't drift from them without updating it.
 - **API spec:** fetched live from `{PAPERLESS_URL}/api/schema/` at startup. If the fetch fails, the server exits non-zero. The processed artifacts (operation model and `.d.ts`) are cached on disk; the bleve index is built in memory at startup, keyed by `sha256(schema) + processorVersion`. Bump `spec.ProcessorVersion` whenever their format changes; `TestProcessorVersion` fails when a golden file changes without a bump.
 - **Sandbox:** JS/TS runs on `goja`, behind the engine-neutral `sandbox.Runtime` interface, and TypeScript types are stripped with esbuild. Each call gets a fresh VM. There is no network, filesystem or env access, and the API token never enters the sandbox. There is no memory limit: users bound the server's memory with OS tools. `testdata/golden/sandbox-globals.txt` lists every global a script can reach; review any change to it.
 - **Typed binding:** `api.<operationId>(params?, body?)`. `params` is a flat object of path and query parameters, named exactly as in the spec; `body` is the request body. The host validates every call against the spec before sending it, and unknown parameters are errors.
-- **Read-only mode:** `PAPERLESS_MCP_READ_ONLY` blocks write operations, except those on an explicit allow-list of read-only POSTs.
+- **Read-only mode:** on by default; `PAPERLESS_MCP_READ_ONLY=false` allows writes. While it is on, write operations are blocked, except those on an explicit allow-list of read-only POSTs.
 - **Uploads:** an upload's local path must be inside `PAPERLESS_MCP_UPLOAD_DIRS`.
 
 ## Build and test
