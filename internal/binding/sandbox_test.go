@@ -46,7 +46,7 @@ try { await api.documents_list({ titel__icontains: "x" }); } catch (e) {
 const first = async (it: AsyncIterable<unknown>) => { for await (const x of it) return x; };
 try { await first(api.paginate("documents_lst", {})); } catch (e) { out.push(e instanceof ValidationError, e.problems[0].path, e.problems[0].suggestions); }
 try { await first(api.paginate("documents_list", {}, { max: -1 })); } catch (e) { out.push(e.problems[0].path); }
-try { await api.documents_post_document_create({}, { document: "/tmp/a.pdf" }); } catch (e) { out.push(e instanceof NotSupportedError, e.operationId); }
+try { await api.documents_post_document_create({}, { document: "/tmp/a.pdf" }); } catch (e) { out.push(e instanceof ValidationError, e.operationId); }
 try { await api.documents_list({}); } catch (e) {
   out.push(e instanceof ApiError, e.status, e.operationId, e.method, e.path);
 }

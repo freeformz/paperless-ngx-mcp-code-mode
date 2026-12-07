@@ -1,17 +1,24 @@
 package binding
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
+	"mime"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/config"
+	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/files"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/paperless"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/sandbox"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/spec"
@@ -275,17 +282,116 @@ func TestPrepareAcceptsValidOneOf(t *testing.T) {
 	}
 }
 
-func TestPrepareRefusesUploads(t *testing.T) {
+func TestPrepareUploadsDisabled(t *testing.T) {
 	b := newBinding(t, Options{})
-	for _, tc := range []struct{ op, args string }{
-		{"documents_post_document_create", `[{}, {"document":"/tmp/a.pdf"}]`},
-		{"config_partial_update", `[{"id":1}, {"app_logo":"logo.png"}]`},
-	} {
-		_, err := b.prepare(t.Context(), b.ops[tc.op], json.RawMessage(tc.args))
-		he := hostError(t, err, "NotSupportedError")
-		if he.Props["operationId"] != tc.op || !strings.Contains(he.Message, "#14") {
-			t.Errorf("%s: %v %v", tc.op, he.Message, he.Props)
+	_, err := b.prepare(t.Context(), b.ops["documents_post_document_create"], json.RawMessage(`[{}, {"document":"/tmp/a.pdf"}]`))
+	he := hostError(t, err, "ValidationError")
+	if !strings.Contains(he.Message, "body.document uploads are disabled") {
+		t.Errorf("message = %q", he.Message)
+	}
+}
+
+func TestPrepareUploads(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := filepath.Join(dir, "scan.pdf")
+	if err := os.WriteFile(doc, []byte("%PDF-1.4 hello"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	uploads, err := files.OpenUploads([]string{dir}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = uploads.Close() })
+	b := newBinding(t, Options{Uploads: uploads})
+
+	t.Run("refused paths are validation problems", func(t *testing.T) {
+		_, err := b.prepare(t.Context(), b.ops["documents_post_document_create"], json.RawMessage(`[{}, {"document":"scan.pdf"}]`))
+		he := hostError(t, err, "ValidationError")
+		if !strings.Contains(he.Message, "body.document must be an absolute path") {
+			t.Errorf("message = %q", he.Message)
 		}
+	})
+
+	t.Run("post_document", func(t *testing.T) {
+		args, _ := json.Marshal([]any{map[string]any{}, map[string]any{
+			"document": doc, "title": "A title", "tags": []int{1, 2}, "correspondent": nil,
+			"custom_fields": map[string]any{"3": "x"}, "archive_serial_number": 7, "from_webui": false,
+		}})
+		req, err := b.prepare(t.Context(), b.ops["documents_post_document_create"], args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer req.Body.Close()
+		got := readForm(t, req)
+		want := map[string][]string{
+			"archive_serial_number": {"7"},
+			"custom_fields":         {`{"3":"x"}`},
+			"document":              {"scan.pdf application/octet-stream %PDF-1.4 hello"},
+			"from_webui":            {"false"},
+			"tags":                  {"1", "2"},
+			"title":                 {"A title"},
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("form =\n%v\nwant\n%v", got, want)
+		}
+	})
+
+	t.Run("app_logo is multipart, and JSON without it", func(t *testing.T) {
+		req, err := b.prepare(t.Context(), b.ops["config_partial_update"], json.RawMessage(`[{"id":1}, {"app_logo":"`+doc+`","app_title":"x"}]`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer req.Body.Close()
+		if got := readForm(t, req); len(got["app_logo"]) != 1 || got["app_title"][0] != "x" {
+			t.Errorf("form = %v", got)
+		}
+		req, err = b.prepare(t.Context(), b.ops["config_partial_update"], json.RawMessage(`[{"id":1}, {"app_logo":null}]`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ct := req.Header.Get("Content-Type"); ct != "application/json" {
+			t.Errorf("Content-Type = %q", ct)
+		}
+	})
+}
+
+// readForm reads a multipart request, checking its length, as name to
+// values; a file reads as "filename content-type content".
+func readForm(t *testing.T, req *http.Request) map[string][]string {
+	t.Helper()
+	raw, err := io.ReadAll(req.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if int64(len(raw)) != req.ContentLength {
+		t.Errorf("ContentLength = %d, body has %d bytes", req.ContentLength, len(raw))
+	}
+	_, params, err := mime.ParseMediaType(req.Header.Get("Content-Type"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := multipart.NewReader(bytes.NewReader(raw), params["boundary"])
+	out := map[string][]string{}
+	for {
+		p, err := r.NextPart()
+		if err == io.EOF {
+			return out
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		v := string(data)
+		if p.FileName() != "" {
+			v = p.FileName() + " " + p.Header.Get("Content-Type") + " " + v
+		}
+		out[p.FormName()] = append(out[p.FormName()], v)
 	}
 }
 

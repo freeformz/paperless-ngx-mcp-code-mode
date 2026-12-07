@@ -55,7 +55,7 @@ The `smoke-test` skill (`.claude/skills/smoke-test`, started only by the user) b
   - `server`: the MCP server, its instructions and its tools: `describe` (#8), `search` (#9) and `execute` (#13), which runs code in the sandbox that `main` builds with the binding and passes as `Options.Runtime`. Tool failures are tool results (`isError`), never protocol errors
   - `search`: the in-memory bleve index over operations and schema names, behind the `search` tool and `describe`'s suggestions (#9)
   - `sandbox`: the goja runtime (`Runtime`, the JS prelude in `prelude.js`, limits, `Truncate`, the `Script` and `Missing` hooks) (#10)
-  - `files`: binary I/O on local disk: the download directory, its per-download folders and safe filenames (#14)
+  - `files`: binary I/O on local disk: the download directory, its per-download folders and safe filenames, and the upload roots, which open files through `os.Root` (#14)
   - `binding`: the typed `api` object: one host function per operation, strict validation against the model, request building, the error classes, and `api.paginate` in `paginate.js` (#11)
   - `paperlesstest`: runs the pinned paperless-ngx image for tests, and uploads text documents into it (#3)
 

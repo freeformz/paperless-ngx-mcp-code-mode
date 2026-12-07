@@ -44,8 +44,6 @@ const (
 	// messageBodyLimit is how much of the error body ApiError's message
 	// quotes; the whole body is in its body field.
 	messageBodyLimit = 300
-	// pendingIssue14 ends the message of a NotSupportedError for an upload.
-	pendingIssue14 = "uploads arrive with issue #14"
 )
 
 //go:embed paginate.js
@@ -63,6 +61,9 @@ type Options struct {
 	// Downloads is where binary responses are written. Without it, a call
 	// that returns a file throws NotSupportedError.
 	Downloads *files.Downloads
+	// Uploads are the roots binary body fields are read from. Without them,
+	// every upload is refused as disabled.
+	Uploads *files.Uploads
 	// Logger gets the server's warnings, such as an operation the schema
 	// says returns JSON returning a file. Nil discards them.
 	Logger *slog.Logger
@@ -197,6 +198,10 @@ func (b *Binding) call(ctx context.Context, op *spec.Operation, args json.RawMes
 	req, err := b.prepare(ctx, op, args)
 	if err != nil {
 		return nil, err
+	}
+	if req.Body != nil {
+		// The client closes it, but not when it refuses to send.
+		defer req.Body.Close()
 	}
 	resp, err := b.client.Do(req)
 	if err != nil {
@@ -395,11 +400,23 @@ func (b *Binding) prepare(ctx context.Context, op *spec.Operation, args json.Raw
 	if len(c.problems) > 0 {
 		return nil, c.err(op)
 	}
-	if op.Body != nil && !acceptsJSON(op.Body.ContentTypes) {
-		return nil, notSupported(op, op.ID+" takes a multipart upload; "+pendingIssue14)
-	}
-	if len(c.binary) > 0 {
-		return nil, notSupported(op, fmt.Sprintf("%s: %s is a file upload; %s", op.ID, c.binary[0], pendingIssue14))
+	var form *multipartBody
+	if op.Body != nil && body != nil && (len(c.binary) > 0 || !acceptsJSON(op.Body.ContentTypes)) {
+		if !slices.Contains(op.Body.ContentTypes, "multipart/form-data") {
+			return nil, notSupported(op, op.ID+" takes a file but not as multipart/form-data")
+		}
+		obj, ok := bodyValue.(map[string]any)
+		if !ok {
+			return nil, notSupported(op, op.ID+" takes multipart/form-data, which needs an object body")
+		}
+		f, err := b.multipart(c, op, obj, c.binary)
+		if err != nil {
+			return nil, err
+		}
+		if len(c.problems) > 0 {
+			return nil, c.err(op)
+		}
+		form = f
 	}
 
 	path, query := op.Path, url.Values{}
@@ -436,11 +453,21 @@ func (b *Binding) prepare(ctx context.Context, op *spec.Operation, args json.Raw
 	if body != nil {
 		rd = bytes.NewReader(body)
 	}
+	if form != nil {
+		rd = form
+	}
 	req, err := http.NewRequestWithContext(ctx, op.Method, u, rd)
 	if err != nil {
+		if form != nil {
+			_ = form.Close()
+		}
 		return nil, fmt.Errorf("binding: building the request: %w", err)
 	}
-	if body != nil {
+	switch {
+	case form != nil:
+		req.ContentLength = form.length
+		req.Header.Set("Content-Type", form.contentType)
+	case body != nil:
 		req.Header.Set("Content-Type", "application/json")
 	}
 	return req, nil

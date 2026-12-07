@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/files"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/paperlesstest"
@@ -23,7 +25,16 @@ func TestAgainstPaperless(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := New(model(t), client(t, in.URL, in.Token), Options{Downloads: downloads})
+	uploadDir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	uploads, err := files.OpenUploads([]string{uploadDir}, downloads.Dir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = uploads.Close() })
+	b, err := New(model(t), client(t, in.URL, in.Token), Options{Downloads: downloads, Uploads: uploads})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,8 +105,9 @@ return Object.keys(page.results[0]).sort();
 const out = [(await api.tags_list({ page_size: 1 })).count > 0];
 try { await api.tags_create({}, { name: "zeta" }); } catch (e) { out.push(e.name); }
 out.push((await api.tags_list({ name__iexact: "zeta" })).count);
+try { await api.documents_post_document_create({}, { document: "/nowhere/x.pdf" }); } catch (e) { out.push(e.name, e.problems ?? null); }
 return out;
-`, `[true,"RefusedError",0]`)
+`, `[true,"RefusedError",0,"RefusedError",null]`)
 	})
 
 	t.Run("binary responses are saved as files", func(t *testing.T) {
@@ -132,6 +144,59 @@ return [
 		}
 		if got, err := os.ReadFile(downloaded(t, downloads, out[1]).Path); err != nil || string(got) != "an invoice" {
 			t.Errorf("original = %q, %v", got, err)
+		}
+	})
+
+	t.Run("upload with tags and custom fields", func(t *testing.T) {
+		path := filepath.Join(uploadDir, "receipt.txt")
+		if err := os.WriteFile(path, []byte("a receipt from the corner shop"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		res := mustRunScript(t, b, fmt.Sprintf(`
+const tag = await api.tags_create({}, { name: "uploaded" });
+const field = await api.custom_fields_create({}, { name: "shop", data_type: "string" });
+const task = await api.documents_post_document_create({}, {
+  document: %q, title: "Corner shop receipt", tags: [tag.id], custom_fields: { [field.id]: "corner" },
+});
+return [task, tag.id, field.id];
+`, path))
+		var out []json.RawMessage
+		if err := json.Unmarshal(res.Result, &out); err != nil || len(out) != 3 {
+			t.Fatalf("result %s: %v", res.Result, err)
+		}
+		task, tag, field := string(out[0]), string(out[1]), string(out[2])
+		var doc, last string
+		for deadline := time.Now().Add(2 * time.Minute); time.Now().Before(deadline); time.Sleep(time.Second) {
+			res := mustRunScript(t, b, `
+const page = await api.tasks_list({ task_id: `+task+` });
+const t = (Array.isArray(page) ? page : page.results)[0];
+return t ? [t.status, t.related_document_ids?.[0] ?? null] : ["pending"];
+`)
+			var st []any
+			if err := json.Unmarshal(res.Result, &st); err != nil {
+				t.Fatal(err)
+			}
+			last = string(res.Result)
+			// paperless 3.5 reports the status in lower case, and the
+			// document in related_document_ids.
+			if st[0] == "failure" {
+				t.Fatalf("the upload failed: %v", st)
+			}
+			if st[0] == "success" {
+				doc = fmt.Sprint(st[1])
+				break
+			}
+		}
+		if doc == "" {
+			t.Fatalf("paperless didn't consume the upload in time; the task is %s", last)
+		}
+		res = mustRunScript(t, b, `
+const d = await api.documents_retrieve({ id: Number(`+strconv.Quote(doc)+`) });
+return [d.title, d.tags, d.custom_fields.map((f) => [f.field, f.value]), d.original_file_name];
+`)
+		want := `["Corner shop receipt",[` + tag + `],[[` + field + `,"corner"]],"receipt.txt"]`
+		if got := string(res.Result); got != want {
+			t.Errorf("document = %s, want %s", got, want)
 		}
 	})
 
