@@ -17,8 +17,8 @@ import (
 	"github.com/mark3labs/mcp-go/client"
 	"github.com/mark3labs/mcp-go/mcp"
 
-	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/search"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/policy"
+	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/search"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/spec"
 )
 

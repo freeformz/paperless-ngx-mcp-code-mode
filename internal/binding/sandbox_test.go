@@ -78,6 +78,24 @@ try { await api.tags_create({}, { name: "x" }); } catch (e) { return [e instance
 	}
 }
 
+func TestPoliciesSeeWhatIsSent(t *testing.T) {
+	set, err := policy.Parse("scoped|op.operationId != \"documents_list\" || has(params.owner__id)\n" +
+		"no-content|op.operationId != \"documents_list\" || !has(params.fields) || !(\"content\" in params.fields)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := newBinding(t, Options{Policies: set})
+	res := mustRunScript(t, b, `
+const out = [];
+try { await api.documents_list({ owner__id: null }); } catch (e) { out.push(e.refusals.map((r) => r.policy)); }
+try { await api.documents_list({ owner__id: 1, fields: ["id,content"] }); } catch (e) { out.push(e.refusals.map((r) => r.policy)); }
+return out;
+`)
+	if want := `[["scoped"],["no-content"]]`; string(res.Result) != want {
+		t.Errorf("Result = %s, want %s", res.Result, want)
+	}
+}
+
 func TestEveryPolicyAndProblemIsReported(t *testing.T) {
 	set, err := policy.Parse("no-delete|op.method != \"DELETE\"\nno-tags|!(\"tags\" in op.tags)\nnamed|!has(body.name) || body.name != \"x\"")
 	if err != nil {

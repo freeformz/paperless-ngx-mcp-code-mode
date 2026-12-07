@@ -21,9 +21,9 @@ import (
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/binding"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/config"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/paperless"
+	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/policy"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/sandbox"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/search"
-	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/policy"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/server"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/spec"
 )

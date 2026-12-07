@@ -326,7 +326,7 @@ func (b *Binding) prepare(ctx context.Context, op *spec.Operation, args json.Raw
 		bodyValue = v
 		c.value("body", v, op.Body.Schema)
 	}
-	if r := b.opts.Policies.Check(b.pops[op.ID], params, bodyValue, len(c.problems) == 0); len(r) > 0 {
+	if r := b.opts.Policies.Check(b.pops[op.ID], sentParams(op, params), bodyValue, len(c.problems) == 0); len(r) > 0 {
 		return nil, refused(op, r, c)
 	}
 	if len(c.problems) > 0 {
@@ -384,6 +384,40 @@ func (b *Binding) prepare(ctx context.Context, op *spec.Operation, args json.Raw
 		req.Header.Set("Content-Type", "application/json")
 	}
 	return req, nil
+}
+
+// sentParams is params as the request will carry them, which is what the
+// policies see: a null parameter is left out, and the string items of an
+// explode=false array are split at their commas, since they are sent
+// comma-joined, so ["id,content"] reads as ["id", "content"].
+func sentParams(op *spec.Operation, params map[string]any) map[string]any {
+	commaJoined := map[string]bool{}
+	for _, p := range op.Params {
+		if p.In == "query" && p.Explode != nil && !*p.Explode {
+			commaJoined[p.Name] = true
+		}
+	}
+	out := make(map[string]any, len(params))
+	for k, v := range params {
+		if v == nil {
+			continue
+		}
+		if items, ok := v.([]any); ok && commaJoined[k] {
+			var split []any
+			for _, x := range items {
+				if s, ok := x.(string); ok {
+					for _, part := range strings.Split(s, ",") {
+						split = append(split, part)
+					}
+					continue
+				}
+				split = append(split, x)
+			}
+			v = split
+		}
+		out[k] = v
+	}
+	return out
 }
 
 // decode parses JSON keeping numbers as json.Number, so integers can be

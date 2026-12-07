@@ -314,7 +314,7 @@ func (s Set) Classify(op Op) []Verdict {
 
 // Count is how many operations one policy refuses, may refuse and allows.
 type Count struct {
-	Name                        string
+	Name                       string
 	Refuses, MayRefuse, Allows int
 }
 
