@@ -42,6 +42,8 @@ go test ./internal/sandbox -run TestRunGlobalsGolden -update          # regenera
 go test ./internal/spec -run TestName   # run a single test
 ```
 
+The `smoke-test` skill (`.claude/skills/smoke-test`, started only by the user) builds the server and checks `search`, `describe` and `execute` against a live instance, in read-only mode.
+
 ## Layout
 
 - `cmd/paperless-ngx-mcp-code-mode/` holds the cobra CLI. `mcp` parses the config, fetches the schema, then loads the operation model and TypeScript declarations from the cache or builds and caches them, and serves MCP on stdio until stdin closes or a signal arrives. `stdio_test.go` runs the real command against `paperlesstest.Start` by re-executing the test binary.
@@ -49,11 +51,11 @@ go test ./internal/spec -run TestName   # run a single test
   - `config`: the env config, built on caarlos0/env, with self-validating field types
   - `paperless`: the HTTP client: token and pinned API version on every request, requests only to `PAPERLESS_URL`'s origin, no redirects followed, no proxy, no token in errors (#4)
   - `spec`: schema fetch, the normalized model (`Build`, on kin-openapi, with `fixes.go` for known schema mistakes), `.d.ts` generation the disk cache (#4–#7), and `internalDocstrings`, the Django docstrings dropped from descriptions (#9)
-  - `server`: the MCP server, its instructions and its tools: `describe` (#8) and `search` (#9); `execute` is a placeholder until #13, which wires it to the sandbox. Tool failures are tool results (`isError`), never protocol errors
+  - `server`: the MCP server, its instructions and its tools: `describe` (#8), `search` (#9) and `execute` (#13), which runs code in the sandbox that `main` builds with the binding and passes as `Options.Runtime`. Tool failures are tool results (`isError`), never protocol errors
   - `search`: the in-memory bleve index over operations and schema names, behind the `search` tool and `describe`'s suggestions (#9)
   - `sandbox`: the goja runtime (`Runtime`, the JS prelude in `prelude.js`, limits, `Truncate`, the `Script` and `Missing` hooks) (#10)
   - `binding`: the typed `api` object: one host function per operation, strict validation against the model, request building, the error classes, and `api.paginate` in `paginate.js` (#11)
-  - `paperlesstest`: runs the pinned paperless-ngx image for tests (#3)
+  - `paperlesstest`: runs the pinned paperless-ngx image for tests, and uploads text documents into it (#3)
 
 ## Conventions
 

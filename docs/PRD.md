@@ -227,6 +227,12 @@ return { untagged: untagged.length, downloaded: file.path, taskId };
 api.documents_partial_update(params: { id: number }, body: PatchedDocumentRequest): Promise<Document>
 ```
 
+**The tool** (`internal/server`, #13):
+- Its input is `{code: string}`. Its description gives the configured limits and the error classes a script can catch with `instanceof`.
+- Annotations: `openWorldHint: true` and `idempotentHint: false`. In read-only mode it also has `readOnlyHint: true` and `destructiveHint: false`; otherwise `destructiveHint: true`.
+- `server.Options.Runtime` is the sandbox with the binding installed. `main` builds it from `cfg.Exec` and gives the binding `server.ReadOnly(cfg.ReadOnly)`. The MCP request's context is the run's parent, so cancelling the request stops the script.
+- Each execute logs one info line (`msg=execute`) with its outcome, call count, `truncated` and duration. It never logs the code, the result or the logs, which can hold document contents.
+
 **Isolation:**
 - There is no `fetch`, no network, no filesystem and no environment access in the sandbox.
 - The token never enters the sandbox.
@@ -273,6 +279,7 @@ api.documents_partial_update(params: { id: number }, body: PatchedDocumentReques
 
 **Result:**
 - The result is `{result, logs, calls: n, truncated: bool, hint?}`.
+- `execute` returns it as one text content block holding that JSON, with `result` inline rather than as a string. Empty `logs` and a false `truncated` are left out to save tokens. A failure (a script error or a broken limit) is an `isError` result holding `{error, logs?, calls}`. `error` is the error's name, message and stack, mapped to the user's lines, or the limit with its value. It leaves out the error's own fields (`status`, `body`, `problems`), since its message already carries them. A bad tool argument, such as a missing `code`, is a plain error result.
 - `result` is the return value serialized as JSON by the prelude: `undefined`, `NaN` and `Infinity` become `null`, a `BigInt` a decimal string, a `Map` an object, a `Set` an array, a `Date` its ISO string, an `Error` its name, message and fields, and a cycle `"[Circular]"`.
 - If the result is over the size cap, it is truncated in a way that keeps the JSON valid (`sandbox.Truncate`). It finds the largest level L at which keeping L items of every array (at least 1) and 16·L characters of every string, at every depth, fits. Cut arrays end with a `{"…": "N more items"}` marker and cut strings with `…`; objects keep every key. `hint` then says to filter or aggregate in code. If even one item per array and empty strings don't fit, the execute fails with that advice instead.
 - Logs keep the first lines that fit, then `… N more lines`. `warn` and `error` lines get a `[warn]` or `[error]` prefix; arguments are formatted like Node (strings as they are, the rest as JSON).
@@ -336,7 +343,7 @@ Known so far, from the 3.5 schema:
 
 ## 6. Non-functional requirements
 
-- **Context cost:** the three tool definitions together with the instructions should total under about 2k tokens. Measure this against the existing server and record both numbers. With #9, `describe`'s definition is 793 bytes, `search`'s 632 bytes and the instructions 967 bytes, about 600 tokens together, the `execute` placeholder excluded; `TestBudget` logs them.
+- **Context cost:** the three tool definitions together with the instructions should total under about 2k tokens. Measure this against the existing server and record both numbers. With #13, `describe`'s definition is 793 bytes, `search`'s 632 bytes, `execute`'s 854 bytes (with the default limits) and the instructions 967 bytes: 3,246 bytes, about 800 tokens. `TestBudget` logs them and caps each one.
 - **Startup:** a warm cache starts in under about 1s, excluding the schema fetch. A cold cache starts in under about 5s.
 - **Build:** pure Go with `CGO_ENABLED=0`. Cross-compiles for darwin, linux and windows on amd64 and arm64, like the existing goreleaser setup.
 - **Security:** follows the isolation rules in 5.4. Redirects are never followed: a 3xx is an error that names where `PAPERLESS_URL` redirects. The client refuses any request outside `PAPERLESS_URL`'s origin, and ignores `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`, so the token goes nowhere else. A caller's own `Accept` header gets the pinned `version` added to each media range that lacks one. The token is redacted from logs and errors.

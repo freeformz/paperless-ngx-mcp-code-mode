@@ -1,0 +1,13 @@
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"smoke-test","version":"1"}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/list"}
+{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"search","arguments":{"query":"add tag"}}}
+{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"describe","arguments":{"operation":"documents_list"}}}
+{"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":"execute","arguments":{"code":"const page = await api.documents_list({ page_size: 1, fields: [\"id\"] });\nreturn { documents: page.count };"}}}
+{"jsonrpc":"2.0","id":21,"method":"tools/call","params":{"name":"execute","arguments":{"code":"let n = 0;\nfor await (const t of api.paginate(\"tags_list\", {}, { max: 1000 })) n++;\nreturn { tags: n };"}}}
+{"jsonrpc":"2.0","id":22,"method":"tools/call","params":{"name":"execute","arguments":{"code":"try { await api.documents_list({ tags__id__al: [1] }); } catch (e) { return [e.name, e.problems[0].path, e.problems[0].suggestions]; }\nreturn \"no error\";"}}}
+{"jsonrpc":"2.0","id":23,"method":"tools/call","params":{"name":"execute","arguments":{"code":"try { await api.tags_create({}, { name: \"smoke-test\" }); } catch (e) { return e.name; }\nreturn \"the write was not blocked\";"}}}
+{"jsonrpc":"2.0","id":24,"method":"tools/call","params":{"name":"execute","arguments":{"code":"const page = await api.documents_list({ page_size: 1, fields: [\"id\"] });\nif (page.results.length === 0) return \"no documents to select\";\nconst data = await api.documents_selection_data_create({}, { documents: [page.results[0].id] });\nreturn Object.keys(data);"}}}
+{"jsonrpc":"2.0","id":25,"method":"tools/call","params":{"name":"execute","arguments":{"code":"await sleep(10000);"}}}
+{"jsonrpc":"2.0","id":26,"method":"tools/call","params":{"name":"execute","arguments":{"code":"return Array.from({ length: 3000 }, (_, i) => \"item \" + i);"}}}
+{"jsonrpc":"2.0","id":27,"method":"tools/call","params":{"name":"execute","arguments":{"code":"console.log(\"before the call\");\nawait api.documents_retrieve({ id: 2147483647 });"}}}

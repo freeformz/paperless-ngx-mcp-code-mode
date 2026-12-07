@@ -18,8 +18,10 @@ import (
 	mcpserver "github.com/mark3labs/mcp-go/server"
 	"github.com/spf13/cobra"
 
+	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/binding"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/config"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/paperless"
+	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/sandbox"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/search"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/server"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/spec"
@@ -119,10 +121,28 @@ func mcpCmd() *cobra.Command {
 			defer idx.Close()
 			log.Info("search index built", "documents", idx.Docs(), "took", time.Since(start).Round(time.Millisecond))
 
+			b, err := binding.New(artifacts.Model, client, binding.Options{Blocked: server.ReadOnly(cfg.ReadOnly)})
+			if err != nil {
+				return err
+			}
+			limits := sandbox.Limits{
+				Timeout:        cfg.Exec.Timeout.D(),
+				MaxCalls:       int(cfg.Exec.MaxCalls),
+				ResultMaxBytes: int(cfg.Exec.ResultMaxBytes),
+				LogMaxBytes:    int(cfg.Exec.LogMaxBytes),
+			}
+			rt, err := sandbox.New(b.Config(limits))
+			if err != nil {
+				return err
+			}
+
 			srv, err := server.New(server.Options{
 				Artifacts: artifacts,
 				Version:   version,
 				ReadOnly:  cfg.ReadOnly,
+				Runtime:   rt,
+				Limits:    limits,
+				Logger:    log,
 				Search:    idx.Search,
 				Suggest:   idx.Suggest,
 			})
@@ -131,7 +151,8 @@ func mcpCmd() *cobra.Command {
 			}
 			stdio := mcpserver.NewStdioServer(srv)
 			stdio.SetErrorLogger(slog.NewLogLogger(log.Handler(), slog.LevelError))
-			log.Info("serving MCP on stdio", "read_only", cfg.ReadOnly)
+			log.Info("serving MCP on stdio", "read_only", cfg.ReadOnly, "exec_timeout", limits.Timeout,
+				"exec_max_calls", limits.MaxCalls, "exec_result_max_bytes", limits.ResultMaxBytes, "exec_log_max_bytes", limits.LogMaxBytes)
 			err = stdio.Listen(ctx, cmd.InOrStdin(), cmd.OutOrStdout())
 			if errors.Is(err, context.Canceled) && ctx.Err() != nil {
 				// A signal cancelled ctx: shutting down on request succeeds.
