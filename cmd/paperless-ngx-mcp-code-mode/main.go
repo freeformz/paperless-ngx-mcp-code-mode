@@ -145,7 +145,29 @@ func mcpCmd() *cobra.Command {
 			}()
 			log.Info("downloads ready", "dir", downloads.Dir())
 
-			b, err := binding.New(artifacts.Model, client, binding.Options{Policies: cfg.Policies, Downloads: downloads, Logger: log})
+			roots := make([]string, len(cfg.UploadDirs))
+			for i, d := range cfg.UploadDirs {
+				roots[i] = d.String()
+				// The default temporary download directory may sit inside a
+				// root, such as $TMPDIR; uploads refuse files inside it
+				// anyway. One the user chose must not overlap.
+				if cfg.DownloadDir != "" && files.Overlap(roots[i], downloads.Dir()) {
+					return fmt.Errorf("PAPERLESS_MCP_DOWNLOAD_DIR (%s) overlaps the upload directory %s; "+
+						"the download directory is never an upload root", downloads.Dir(), roots[i])
+				}
+			}
+			uploads, err := files.OpenUploads(roots, downloads.Dir())
+			if err != nil {
+				return err
+			}
+			defer uploads.Close()
+			if len(roots) == 0 {
+				log.Info("uploads are disabled (PAPERLESS_MCP_UPLOAD_DIRS is unset)")
+			} else {
+				log.Info("uploads ready", "dirs", cfg.UploadDirs.String())
+			}
+
+			b, err := binding.New(artifacts.Model, client, binding.Options{Policies: cfg.Policies, Downloads: downloads, Uploads: uploads, Logger: log})
 			if err != nil {
 				return err
 			}

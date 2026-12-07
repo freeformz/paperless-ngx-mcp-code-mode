@@ -46,7 +46,12 @@ func OpenDownloads(dir string) (*Downloads, error) {
 		if err != nil {
 			return nil, fmt.Errorf("creating the download directory: %w", err)
 		}
-		return &Downloads{dir: tmp, temp: true}, nil
+		resolved, err := filepath.EvalSymlinks(tmp)
+		if err != nil {
+			_ = os.RemoveAll(tmp)
+			return nil, fmt.Errorf("the download directory: %w", err)
+		}
+		return &Downloads{dir: resolved, temp: true}, nil
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("creating the download directory: %w", err)
@@ -58,10 +63,14 @@ func OpenDownloads(dir string) (*Downloads, error) {
 	if !info.IsDir() {
 		return nil, fmt.Errorf("the download directory %s is not a directory", dir)
 	}
-	return &Downloads{dir: dir}, nil
+	resolved, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return nil, fmt.Errorf("the download directory: %w", err)
+	}
+	return &Downloads{dir: resolved}, nil
 }
 
-// Dir is the download directory.
+// Dir is the download directory, with its symlinks resolved.
 func (d *Downloads) Dir() string { return d.dir }
 
 // Close removes the directory if OpenDownloads created it as a temporary one,
