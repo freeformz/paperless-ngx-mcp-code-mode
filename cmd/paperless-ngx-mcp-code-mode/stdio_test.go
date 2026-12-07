@@ -255,7 +255,7 @@ func TestExecuteStdio(t *testing.T) {
 	cache := t.TempDir()
 
 	t.Run("writes allowed", func(t *testing.T) {
-		mp := startMCP(t, p, cache, "PAPERLESS_MCP_READ_ONLY=false")
+		mp := startMCP(t, p, cache, "PAPERLESS_MCP_POLICIES=NONE")
 		mp.initialize()
 		text, isErr := mp.execute(`
 for (const name of ["alpha", "beta", "gamma"]) await api.tags_create({}, { name });
@@ -299,13 +299,41 @@ return names;
 		mp.initialize()
 		text, isErr := mp.execute(`
 const out = [];
-try { await api.tags_create({}, { name: "zeta" }); } catch (e) { out.push(e instanceof ReadOnlyError); }
+try { await api.tags_create({}, { name: "zeta" }); } catch (e) { out.push(e instanceof RefusedError && e.refusals[0].policy); }
 const doc = (await api.documents_list({ fields: ["id"] })).results[0].id;
 out.push(typeof (await api.storage_paths_test({}, { document: doc, path: "{{ title }}" })));
 return out;
 `)
-		if want := `{"result":[true,"string"],"calls":3}`; isErr || text != want {
+		if want := `{"result":["read-only","string"],"calls":3}`; isErr || text != want {
 			t.Errorf("execute = %s (isError %v), want %s", text, isErr, want)
+		}
+	})
+
+	t.Run("custom policies", func(t *testing.T) {
+		mp := startMCP(t, p, cache, "PAPERLESS_MCP_POLICIES=# tags only, and never a delete\n"+
+			"allow-tags|op.onlyReads || op.operationId == \"tags_create\"\n"+
+			"no-delete|op.method != \"DELETE\"")
+		mp.initialize()
+		text, isErr := mp.execute(`
+const t = await api.tags_create({}, { name: "policy-kept" });
+const out = [];
+try { await api.tags_destroy({ id: t.id }); } catch (e) { out.push(e.name, e.refusals.map((r) => r.policy)); }
+try { await api.correspondents_create({}, { name: "nope" }); } catch (e) { out.push(e.refusals.map((r) => r.policy)); }
+out.push((await api.tags_list({ name__iexact: "policy-kept" })).count);
+return out;
+`)
+		if want := `{"result":["RefusedError",["allow-tags","no-delete"],["allow-tags"],1],"calls":4}`; isErr || text != want {
+			t.Errorf("execute = %s (isError %v), want %s", text, isErr, want)
+		}
+		if err := mp.stdin.Close(); err != nil {
+			t.Fatal(err)
+		}
+		mp.wait()
+		log := mp.stderr.String()
+		for _, w := range []string{"msg=\"call policy\" name=allow-tags", "msg=\"call policy\" name=no-delete", "policies=2"} {
+			if !strings.Contains(log, w) {
+				t.Errorf("log lacks %q:\n%s", w, log)
+			}
 		}
 	})
 

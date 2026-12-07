@@ -51,7 +51,7 @@ An MCP client configuration, for example Claude Code's `.mcp.json`:
 
 - The server fetches the API schema from your instance at startup (`/api/schema/`). It builds an operation index and TypeScript types from it, and caches them on disk under the schema's hash, so a later start with the same schema skips that work.
 - The sandbox has no network, filesystem or environment access. Every API call goes through host functions that check it against the spec and add the auth token. Scripts never see the token.
-- The server is read-only by default: every write is blocked, except three POSTs that only read: `documents_selection_data_create`, `storage_paths_test` and `bulk_download` ([PRD §5.4](docs/PRD.md)). Set `PAPERLESS_MCP_READ_ONLY=false` to allow writes.
+- The server is read-only by default: every write is blocked, except three POSTs that only read: `documents_selection_data_create`, `storage_paths_test` and `bulk_download`. [Call policies](#call-policies) can allow writes, all of them or only some.
 
 ## Configuration
 
@@ -61,7 +61,7 @@ Everything is set through environment variables. If a value is invalid, the serv
 |---|---|---|
 | `PAPERLESS_URL` | yes | |
 | `PAPERLESS_TOKEN` | yes | |
-| `PAPERLESS_MCP_READ_ONLY` | | `true` |
+| `PAPERLESS_MCP_POLICIES` | | `read-only\|op.onlyReads` (see [Call policies](#call-policies)) |
 | `PAPERLESS_MCP_CACHE_DIR` | | user cache dir; each instance gets its own folder under it |
 | `PAPERLESS_MCP_DOWNLOAD_DIR` | | temporary directory |
 | `PAPERLESS_MCP_UPLOAD_DIRS` | | none (uploads are disabled); separated by `:` on Unix and `;` on Windows |
@@ -70,6 +70,43 @@ Everything is set through environment variables. If a value is invalid, the serv
 | `PAPERLESS_MCP_EXEC_MAX_CALLS` | | `200` |
 | `PAPERLESS_MCP_EXEC_RESULT_MAX_BYTES` | | `24KiB` (IEC units: `KiB`, `MiB`, `GiB`; at least `8KiB`) |
 | `PAPERLESS_MCP_EXEC_LOG_MAX_BYTES` | | `8KiB` (at least `8KiB`) |
+
+
+## Call policies
+
+Every `api.*` call in `execute` must satisfy every call policy before it is sent. A policy is a [CEL](https://cel.dev) expression that returns a bool. `PAPERLESS_MCP_POLICIES` holds one per line, as `NAME|EXPRESSION`; blank lines and `#` comments are skipped. Names use lower-case letters, digits, `-` and `_`, and appear in the refusal. A bad expression stops the server at startup.
+
+An expression sees:
+
+| Variable | What it is |
+|---|---|
+| `op.operationId`, `op.method`, `op.path`, `op.tags` | The operation, as in `search` and `describe` |
+| `op.isWrite` | The method is not GET or HEAD |
+| `op.onlyReads` | A read, or one of the three POSTs that only read |
+| `params` | The path and query parameters, after validation |
+| `body` | The request body, or `null` |
+
+When the variable is unset, the only policy is `read-only|op.onlyReads`. Setting it replaces that default, so keep a read-only rule in your own list if you still want one. `NONE` alone allows every call.
+
+A refused call throws `RefusedError` with every refusing policy in `refusals`. A policy that fails to evaluate, such as one reading `body.method` on a body without it, refuses the call. `search` marks `[blocked]` operations that some policy always refuses, and `describe` names the policies that block or may refuse an operation.
+
+Examples (in a shell, `$'…'` turns `\n` into a newline):
+
+```sh
+# Allow every write
+PAPERLESS_MCP_POLICIES=NONE
+
+# Reads, plus creating and editing tags
+PAPERLESS_MCP_POLICIES='tags|op.onlyReads || op.operationId in ["tags_create", "tags_update", "tags_partial_update"]'
+
+# Any write but a delete
+PAPERLESS_MCP_POLICIES='no-delete|op.method != "DELETE"'
+
+# Reads, plus bulk_edit that only adds or removes tags
+PAPERLESS_MCP_POLICIES=$'reads|op.onlyReads || op.operationId == "bulk_edit"\ntagging|op.operationId != "bulk_edit" || body.method in ["add_tag", "remove_tag", "modify_tags"]'
+```
+
+The details are in [PRD §5.4](docs/PRD.md).
 
 ## License
 

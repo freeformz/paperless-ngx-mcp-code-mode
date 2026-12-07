@@ -18,6 +18,8 @@ import (
 	"strings"
 
 	"github.com/caarlos0/env/v11"
+
+	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/policy"
 )
 
 // Config is the whole server configuration. See docs/PRD.md section 5.5.
@@ -25,9 +27,11 @@ type Config struct {
 	URL   BaseURL `env:"PAPERLESS_URL,required,notEmpty"`
 	Token Token   `env:"PAPERLESS_TOKEN,required,notEmpty,unset"`
 
-	// ReadOnly is on unless PAPERLESS_MCP_READ_ONLY=false: writes need an
-	// explicit opt-in.
-	ReadOnly bool `env:"PAPERLESS_MCP_READ_ONLY" envDefault:"true"`
+	// Policies are the call policies every api.* call must satisfy. The
+	// default, read-only|op.onlyReads, refuses every write but the POSTs
+	// that only read; setting the variable replaces it, and NONE allows
+	// every call.
+	Policies policy.Set `env:"PAPERLESS_MCP_POLICIES" envDefault:"read-only|op.onlyReads"`
 
 	// CacheDir is empty when unset; the spec cache then picks a default (#7).
 	CacheDir AbsPath `env:"PAPERLESS_MCP_CACHE_DIR"`

@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/paperlesstest"
-	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/server"
+	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/policy"
 )
 
 // TestAgainstPaperless runs scripts through the binding against a real
@@ -74,8 +74,8 @@ return Object.keys(page.results[0]).sort();
 `, `["id","title"]`)
 	})
 
-	t.Run("read-only mode", func(t *testing.T) {
-		ro, err := New(model(t), client(t, in.URL, in.Token), Options{Blocked: server.ReadOnly(true)})
+	t.Run("the default policy is read-only", func(t *testing.T) {
+		ro, err := New(model(t), client(t, in.URL, in.Token), Options{Policies: policy.Default()})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -84,11 +84,11 @@ const out = [(await api.tags_list({ page_size: 1 })).count > 0];
 try { await api.tags_create({}, { name: "zeta" }); } catch (e) { out.push(e.name); }
 out.push((await api.tags_list({ name__iexact: "zeta" })).count);
 return out;
-`, `[true,"ReadOnlyError",0]`)
+`, `[true,"RefusedError",0]`)
 	})
 
 	t.Run("allow-listed POSTs work in read-only mode and change nothing", func(t *testing.T) {
-		ro, err := New(model(t), client(t, in.URL, in.Token), Options{Blocked: server.ReadOnly(true)})
+		ro, err := New(model(t), client(t, in.URL, in.Token), Options{Policies: policy.Default()})
 		if err != nil {
 			t.Fatal(err)
 		}

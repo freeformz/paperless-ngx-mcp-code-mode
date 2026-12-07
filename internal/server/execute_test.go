@@ -12,6 +12,7 @@ import (
 
 	"github.com/mark3labs/mcp-go/mcp"
 
+	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/policy"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/sandbox"
 )
 
@@ -96,8 +97,17 @@ func TestNewNeedsLimitsWithRuntime(t *testing.T) {
 }
 
 func TestExecuteTool(t *testing.T) {
-	for _, ro := range []bool{false, true} {
-		c := connect(t, Options{Runtime: &stubRuntime{}, Limits: testLimits, ReadOnly: ro})
+	tagsOnly, err := policy.Parse("tags|op.onlyReads || op.operationId == \"tags_create\"")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name     string
+		policies policy.Set
+		ro       bool
+	}{{"none", policy.Set{}, false}, {"default", policy.Default(), true}, {"tags only", tagsOnly, false}} {
+		ro := tc.ro
+		c := connect(t, Options{Runtime: &stubRuntime{}, Limits: testLimits, Policies: tc.policies})
 		res, err := c.ListTools(t.Context(), mcp.ListToolsRequest{})
 		if err != nil {
 			t.Fatal(err)
@@ -114,9 +124,9 @@ func TestExecuteTool(t *testing.T) {
 		a := tool.Annotations
 		if a.ReadOnlyHint == nil || *a.ReadOnlyHint != ro || a.DestructiveHint == nil || *a.DestructiveHint == ro ||
 			a.IdempotentHint == nil || *a.IdempotentHint || a.OpenWorldHint == nil || !*a.OpenWorldHint {
-			t.Errorf("read-only %v: annotations %+v", ro, a)
+			t.Errorf("%s: annotations %+v, want readOnly %v", tc.name, a, ro)
 		}
-		for _, w := range []string{"30s", "200 API calls", "24KiB", "8KiB", "api.paginate", "ApiError", "ValidationError", "ReadOnlyError", "NotSupportedError"} {
+		for _, w := range []string{"30s", "200 API calls", "24KiB", "8KiB", "api.paginate", "ApiError", "ValidationError", "RefusedError", "NotSupportedError"} {
 			if !strings.Contains(tool.Description, w) {
 				t.Errorf("description lacks %q: %s", w, tool.Description)
 			}
