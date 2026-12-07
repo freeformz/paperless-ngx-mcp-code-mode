@@ -1,6 +1,6 @@
 # paperless-ngx-mcp-code-mode
 
-> **Status: exploratory / pre-alpha.** `search`, `describe` and `execute` work. Uploads and downloads come with [#14](https://github.com/freeformz/paperless-ngx-mcp-code-mode/issues/14). The design is in [docs/PRD.md](docs/PRD.md).
+> **Status: exploratory / pre-alpha.** `search`, `describe` and `execute` work, including downloads and uploads. The design is in [docs/PRD.md](docs/PRD.md).
 
 This is a "code mode" [MCP](https://modelcontextprotocol.io) server for [Paperless-ngx](https://github.com/paperless-ngx/paperless-ngx), written in Go.
 
@@ -51,6 +51,7 @@ An MCP client configuration, for example Claude Code's `.mcp.json`:
 
 - The server fetches the API schema from your instance at startup (`/api/schema/`). It builds an operation index and TypeScript types from it, and caches them on disk under the schema's hash, so a later start with the same schema skips that work.
 - The sandbox has no network, filesystem or environment access. Every API call goes through host functions that check it against the spec and add the auth token. Scripts never see the token.
+- Operations that return a file, such as `documents_download_retrieve`, write it to the download directory and return `{path, contentType, bytes, filename}`; the script gets the path, not the bytes. Uploads work the other way: a file field takes a local path, such as `api.documents_post_document_create({}, {document: "/scans/receipt.pdf", tags: [3]})`. The file must be a regular file inside `PAPERLESS_MCP_UPLOAD_DIRS`, and stay inside its directory after symlinks; files in the download directory are refused.
 - The server is read-only by default: every write is blocked, except three POSTs that only read: `documents_selection_data_create`, `storage_paths_test` and `bulk_download`. [Call policies](#call-policies) can allow writes, all of them or only some.
 
 ## Configuration
@@ -63,8 +64,8 @@ Everything is set through environment variables. If a value is invalid, the serv
 | `PAPERLESS_TOKEN` | yes | |
 | `PAPERLESS_MCP_POLICIES` | | `read-only\|op.onlyReads` (see [Call policies](#call-policies)) |
 | `PAPERLESS_MCP_CACHE_DIR` | | user cache dir; each instance gets its own folder under it |
-| `PAPERLESS_MCP_DOWNLOAD_DIR` | | temporary directory |
-| `PAPERLESS_MCP_UPLOAD_DIRS` | | none (uploads are disabled); separated by `:` on Unix and `;` on Windows |
+| `PAPERLESS_MCP_DOWNLOAD_DIR` | | a temporary directory, removed on shutdown. A directory you set is created if missing and never cleaned up |
+| `PAPERLESS_MCP_UPLOAD_DIRS` | | none (uploads are disabled); separated by `:` on Unix and `;` on Windows. It must not overlap a `PAPERLESS_MCP_DOWNLOAD_DIR` you set |
 | `PAPERLESS_MCP_HTTP_TIMEOUT` | | `30s` |
 | `PAPERLESS_MCP_EXEC_TIMEOUT` | | `30s` |
 | `PAPERLESS_MCP_EXEC_MAX_CALLS` | | `200` |

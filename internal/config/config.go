@@ -36,7 +36,7 @@ type Config struct {
 	// CacheDir is empty when unset; the spec cache then picks a default (#7).
 	CacheDir AbsPath `env:"PAPERLESS_MCP_CACHE_DIR"`
 	// DownloadDir is empty when unset; downloads then go to a temporary
-	// directory (#14).
+	// directory that is removed on shutdown. See files.OpenDownloads.
 	DownloadDir AbsPath `env:"PAPERLESS_MCP_DOWNLOAD_DIR"`
 	// UploadDirs is nil when unset, which disables uploads.
 	UploadDirs UploadDirs `env:"PAPERLESS_MCP_UPLOAD_DIRS"`
