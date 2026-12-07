@@ -6,12 +6,14 @@
 package binding
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	_ "embed"
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"mime"
 	"net/http"
 	"net/url"
@@ -19,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/files"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/paperless"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/policy"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/sandbox"
@@ -41,8 +44,8 @@ const (
 	// messageBodyLimit is how much of the error body ApiError's message
 	// quotes; the whole body is in its body field.
 	messageBodyLimit = 300
-	// pendingIssue14 ends the message of a NotSupportedError.
-	pendingIssue14 = "uploads and binary responses arrive with issue #14"
+	// pendingIssue14 ends the message of a NotSupportedError for an upload.
+	pendingIssue14 = "uploads arrive with issue #14"
 )
 
 //go:embed paginate.js
@@ -57,6 +60,12 @@ type Options struct {
 	// throws RefusedError and sends nothing. The zero Set has none, so it
 	// allows every call; the mcp command always passes the configured list.
 	Policies policy.Set
+	// Downloads is where binary responses are written. Without it, a call
+	// that returns a file throws NotSupportedError.
+	Downloads *files.Downloads
+	// Logger gets the server's warnings, such as an operation the schema
+	// says returns JSON returning a file. Nil discards them.
+	Logger *slog.Logger
 }
 
 // Binding turns the operation model into the sandbox's host functions.
@@ -76,6 +85,9 @@ type Binding struct {
 func New(m *spec.Model, c *paperless.Client, opts Options) (*Binding, error) {
 	if m == nil || c == nil {
 		return nil, fmt.Errorf("binding: a model and a client are required")
+	}
+	if opts.Logger == nil {
+		opts.Logger = slog.New(slog.DiscardHandler)
 	}
 	b := &Binding{client: c, opts: opts, ops: map[string]*spec.Operation{}, pops: map[string]policy.Op{}, schemas: m.Schemas}
 	for i := range m.Operations {
@@ -180,7 +192,7 @@ func (b *Binding) missing(path string) string {
 }
 
 // call runs one api call: it checks it, sends it and returns the response's
-// JSON.
+// JSON, or, for a file, where it was saved.
 func (b *Binding) call(ctx context.Context, op *spec.Operation, args json.RawMessage) (json.RawMessage, error) {
 	req, err := b.prepare(ctx, op, args)
 	if err != nil {
@@ -194,20 +206,71 @@ func (b *Binding) call(ctx context.Context, op *spec.Operation, args json.RawMes
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return nil, b.errorResponse(op, req, resp)
 	}
-	data, err := io.ReadAll(resp.Body)
+	if op.IsBinaryResponse {
+		return b.download(ctx, op, req, resp, resp.Body)
+	}
+	body := bufio.NewReader(resp.Body)
+	if _, err := body.Peek(1); err == io.EOF {
+		return json.RawMessage("null"), nil
+	}
+	if ct := resp.Header.Get("Content-Type"); !isJSON(ct) {
+		// The schema says JSON, so the schema is wrong; report it upstream
+		// (PRD 5.7). The file is still the answer.
+		b.opts.Logger.Warn("an operation the schema says returns JSON returned a file; the schema may be wrong",
+			"operation", op.ID, "content_type", ct)
+		return b.download(ctx, op, req, resp, body)
+	}
+	data, err := io.ReadAll(body)
 	if err != nil {
 		return nil, b.apiError(op, req, 0, "reading the response: "+b.client.Scrub(err.Error()), nil)
 	}
 	if len(bytes.TrimSpace(data)) == 0 {
 		return json.RawMessage("null"), nil
 	}
-	if ct := resp.Header.Get("Content-Type"); !isJSON(ct) {
-		return nil, notSupported(op, fmt.Sprintf("%s returned %s, not JSON; %s", op.ID, ct, pendingIssue14))
-	}
 	if !json.Valid(data) {
 		return nil, b.apiError(op, req, resp.StatusCode, "the response is not valid JSON", nil)
 	}
 	return data, nil
+}
+
+// download saves a file response's body r to the download directory and
+// returns a files.Downloaded.
+func (b *Binding) download(ctx context.Context, op *spec.Operation, req *http.Request, resp *http.Response, r io.Reader) (json.RawMessage, error) {
+	if b.opts.Downloads == nil {
+		return nil, notSupported(op, op.ID+" returns a file, and no download directory is configured")
+	}
+	ct := resp.Header.Get("Content-Type")
+	name := files.Filename(resp.Header.Get("Content-Disposition"), ct, fallbackName(op, req))
+	path, n, err := b.opts.Downloads.Save(ctx, r, name)
+	if err != nil {
+		return nil, b.apiError(op, req, 0, "saving the response: "+b.client.Scrub(err.Error()), nil)
+	}
+	if ct == "" {
+		ct = "application/octet-stream"
+	}
+	return json.Marshal(files.Downloaded{Path: path, ContentType: ct, Bytes: n, Filename: name})
+}
+
+// fallbackName names a download that paperless gave no filename: the
+// operationId and the path parameters' values, such as
+// documents_thumb_retrieve-42.
+func fallbackName(op *spec.Operation, req *http.Request) string {
+	name := op.ID
+	tmpl := strings.Split(op.Path, "/")
+	got := strings.Split(req.URL.EscapedPath(), "/")
+	if len(tmpl) != len(got) {
+		return name
+	}
+	for i, seg := range tmpl {
+		if strings.HasPrefix(seg, "{") && strings.HasSuffix(seg, "}") {
+			v, err := url.PathUnescape(got[i])
+			if err != nil {
+				v = got[i]
+			}
+			name += "-" + v
+		}
+	}
+	return name
 }
 
 // errorResponse is the ApiError for a non-2xx response.
@@ -331,9 +394,6 @@ func (b *Binding) prepare(ctx context.Context, op *spec.Operation, args json.Raw
 	}
 	if len(c.problems) > 0 {
 		return nil, c.err(op)
-	}
-	if op.IsBinaryResponse {
-		return nil, notSupported(op, op.ID+" returns a file; "+pendingIssue14)
 	}
 	if op.Body != nil && !acceptsJSON(op.Body.ContentTypes) {
 		return nil, notSupported(op, op.ID+" takes a multipart upload; "+pendingIssue14)

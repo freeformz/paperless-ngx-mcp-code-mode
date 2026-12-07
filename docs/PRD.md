@@ -147,8 +147,12 @@ Input: `{ code: string }`. The code is the body of an async function: top-level 
 - `sleep(ms)` is bounded by the wall-time limit. It is useful for polling `tasks`. A negative, NaN or infinite `ms` throws `RangeError`.
 - Shims for what goja lacks: `setTimeout`/`clearTimeout`, `structuredClone` (with Map, Set, Date and cycles), and an en-US `Number.prototype.toLocaleString` (goja's throws for a locale argument). `Intl`, `URL`, `TextEncoder` and `crypto` wait until the evaluation (#16) shows a need.
 
-**Binary:** until #14, operations with a binary response or a multipart-only body, and any non-null value for a `format: binary` body field (such as `app_logo`), throw `NotSupportedError` (`operationId`, `reason`) without sending anything; a 2xx response that isn't JSON does too. #14 replaces that with:
-- Operations with `isBinaryResponse` save the response body to `PAPERLESS_MCP_DOWNLOAD_DIR` (default: a temporary directory that is removed on shutdown). They return `{path, contentType, bytes, filename}`.
+**Binary:** until uploads land (#14), operations with a multipart-only body, and any non-null value for a `format: binary` body field (such as `app_logo`), throw `NotSupportedError` (`operationId`, `reason`) without sending anything.
+- **Downloads** (`internal/files`). Operations with `isBinaryResponse` stream the response body to disk and return `{path, contentType, bytes, filename}` (`DownloadedFile`). So does any other operation whose 2xx response has a body with a `Content-Type` that isn't JSON; the server also logs a warning, since the schema said JSON (report it upstream, 5.7).
+  - Each download gets a new folder with a random name, so the layout is `<dir>/<random>/<filename>`: names never collide and nothing is overwritten. Folders are created 0700 and files 0600.
+  - `filename` comes from `Content-Disposition` (`filename*` first). It is cut to a base name, without control characters, path separators, characters Windows forbids or leading dots, and to 255 bytes, keeping the extension. Paperless 3.5.1 names downloads and previews `<created> <title>.<ext>`, thumbnails `<id, 7 digits>.webp` and `bulk_download` `documents.zip`. Without a usable name, it is the operationId and the path parameters plus an extension for the content type, such as `documents_thumb_retrieve-42.webp`.
+  - `PAPERLESS_MCP_DOWNLOAD_DIR` is created (0700) at startup if it doesn't exist; startup fails if it can't be. The server never deletes anything from it, so cleaning it up is the user's job. Without it, downloads go to a temporary directory that is removed on shutdown.
+  - There is no size cap. The body streams straight to disk, bounded only by `PAPERLESS_MCP_HTTP_TIMEOUT` and the execute wall time. A download that fails partway, including one cut off when the script ends, is removed with its folder, so a returned path always holds a whole file.
 - Multipart operations take binary fields as local paths, for example `api.documents_post_document_create({}, {document: "/path/to/file.pdf", title: "…"})`. The host opens the file and streams it.
 - An upload path must resolve, after cleaning and following symlinks, to a location inside one of the roots in `PAPERLESS_MCP_UPLOAD_DIRS`. Any other path is rejected. If the variable is unset, uploads are disabled. The download directory is **not** an allowed upload root.
 
@@ -166,7 +170,7 @@ Every operation is called as `api.<operationId>(params?, body?)` and returns a P
 - **Return values:**
   - JSON responses are returned parsed.
   - Paginated list operations return paperless's envelope `{count, next, previous, results}` unchanged.
-  - Binary responses return `{path, contentType, bytes, filename}` (from #14).
+  - Binary responses return `{path, contentType, bytes, filename}` (see **Binary** above).
   - `204 No Content` and an empty 200 return `null`.
   - Responses aren't checked against their schemas: one that disagrees with the spec isn't something the script can fix.
 - **Errors** (scripts can `try/catch` any of these, and test them with `instanceof`):
@@ -260,10 +264,10 @@ api.documents_partial_update(params: { id: number }, body: PatchedDocumentReques
 - At startup every policy is evaluated for every operation with `params` and `body` unknown (CEL partial evaluation), giving each a verdict: allows, may refuse, or refuses. `search` marks `[blocked]` where some policy always refuses; `describe` notes "Blocked by policy NAME" or "May be refused by policy NAME, depending on params or body"; `execute`'s annotations come from the same verdicts; and `mcp` logs one line per policy with its counts, and a warning for `NONE`.
 - `isWrite` stays method-based, so allowed operations keep `[write]`.
 - `internal/policy` holds the parser, the evaluation and the allow-list. It imports nothing of this module's, so `config` can use `policy.Set` as a field type.
-- The `op.onlyReads` allow-list is compiled into `internal/policy` by operationId, each with its reason, and can't be configured. Each entry was checked against paperless-ngx 3.5.1's view code, and the first two in an integration test that calls them under the default policy and sees nothing change (`bulk_download` can't be called until #14):
+- The `op.onlyReads` allow-list is compiled into `internal/policy` by operationId, each with its reason, and can't be configured. Each entry was checked against paperless-ngx 3.5.1's view code, and all three in an integration test that calls them under the default policy and sees nothing change:
   - `documents_selection_data_create`: counts tags, correspondents, document types, storage paths and custom fields across the selected documents.
   - `storage_paths_test`: renders a storage-path template against a document.
-  - `bulk_download`: builds a ZIP of the selected documents (in a temporary file it deletes). It is binary, so it throws `NotSupportedError` until #14.
+  - `bulk_download`: builds a ZIP of the selected documents (in a temporary file it deletes), which the server saves to the download directory.
 - Considered and left out:
   - `documents_chat_create` changes no data, but costs money and calls an outside AI service.
   - `mail_account_test` makes paperless connect to a mail server that the script chooses.
@@ -321,6 +325,7 @@ A variable that is set but empty counts as unset.
 
 **Rules that span fields** are enforced where they are used, not in the config package:
 - the cache directory, which depends on the URL, is chosen by `spec.OpenCache` (5.1.4);
+- the download directory is created by `files.OpenDownloads` at startup (5.4);
 - the download directory is never an upload root, and every upload path is resolved and checked for containment when the upload happens, not only at startup (#14).
 
 ### 5.6 Server instructions

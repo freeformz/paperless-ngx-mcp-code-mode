@@ -46,7 +46,7 @@ try { await api.documents_list({ titel__icontains: "x" }); } catch (e) {
 const first = async (it: AsyncIterable<unknown>) => { for await (const x of it) return x; };
 try { await first(api.paginate("documents_lst", {})); } catch (e) { out.push(e instanceof ValidationError, e.problems[0].path, e.problems[0].suggestions); }
 try { await first(api.paginate("documents_list", {}, { max: -1 })); } catch (e) { out.push(e.problems[0].path); }
-try { await api.documents_download_retrieve({ id: 1 }); } catch (e) { out.push(e instanceof NotSupportedError, e.operationId); }
+try { await api.documents_post_document_create({}, { document: "/tmp/a.pdf" }); } catch (e) { out.push(e instanceof NotSupportedError, e.operationId); }
 try { await api.documents_list({}); } catch (e) {
   out.push(e instanceof ApiError, e.status, e.operationId, e.method, e.path);
 }
@@ -54,7 +54,7 @@ return out;
 `)
 	want := `[true,"api.documnets_list is not an operation; did you mean api.documents_list?",` +
 		`true,"documents_list","params.titel__icontains",["title__icontains"],` +
-		`true,"operationId",["documents_list"],"opts.max",true,"documents_download_retrieve",` +
+		`true,"operationId",["documents_list"],"opts.max",true,"documents_post_document_create",` +
 		`true,0,"documents_list","GET","/api/documents/"]`
 	if got := string(res.Result); got != want {
 		t.Errorf("Result =\n%s\nwant\n%s", got, want)

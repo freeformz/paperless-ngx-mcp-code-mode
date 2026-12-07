@@ -20,6 +20,7 @@ import (
 
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/binding"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/config"
+	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/files"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/paperless"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/policy"
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/sandbox"
@@ -133,7 +134,18 @@ func mcpCmd() *cobra.Command {
 			defer idx.Close()
 			log.Info("search index built", "documents", idx.Docs(), "took", time.Since(start).Round(time.Millisecond))
 
-			b, err := binding.New(artifacts.Model, client, binding.Options{Policies: cfg.Policies})
+			downloads, err := files.OpenDownloads(cfg.DownloadDir.String())
+			if err != nil {
+				return err
+			}
+			defer func() {
+				if err := downloads.Close(); err != nil {
+					log.Warn("removing the temporary download directory failed", "dir", downloads.Dir(), "err", err)
+				}
+			}()
+			log.Info("downloads ready", "dir", downloads.Dir())
+
+			b, err := binding.New(artifacts.Model, client, binding.Options{Policies: cfg.Policies, Downloads: downloads, Logger: log})
 			if err != nil {
 				return err
 			}

@@ -3,6 +3,7 @@ package binding
 import (
 	"encoding/json"
 	"errors"
+	"net/http"
 	"net/url"
 	"os"
 	"slices"
@@ -274,11 +275,10 @@ func TestPrepareAcceptsValidOneOf(t *testing.T) {
 	}
 }
 
-func TestPrepareRefusesWhatNeedsUploadsAndDownloads(t *testing.T) {
+func TestPrepareRefusesUploads(t *testing.T) {
 	b := newBinding(t, Options{})
 	for _, tc := range []struct{ op, args string }{
 		{"documents_post_document_create", `[{}, {"document":"/tmp/a.pdf"}]`},
-		{"documents_download_retrieve", `[{"id":1}]`},
 		{"config_partial_update", `[{"id":1}, {"app_logo":"logo.png"}]`},
 	} {
 		_, err := b.prepare(t.Context(), b.ops[tc.op], json.RawMessage(tc.args))
@@ -316,6 +316,23 @@ func TestSuggest(t *testing.T) {
 	for in, want := range cases {
 		if got := suggest(in, cands); !slices.Equal(got, want) {
 			t.Errorf("suggest(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestFallbackName(t *testing.T) {
+	b := newBinding(t, Options{})
+	for _, tc := range []struct{ op, url, want string }{
+		{"documents_thumb_retrieve", "http://x/api/documents/42/thumb/", "documents_thumb_retrieve-42"},
+		{"bulk_download", "http://x/api/documents/bulk_download/", "bulk_download"},
+		{"documents_download_retrieve", "http://x/api/documents/a%2Fb/download/", "documents_download_retrieve-a/b"},
+	} {
+		req, err := http.NewRequest(http.MethodGet, tc.url, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := fallbackName(b.ops[tc.op], req); got != tc.want {
+			t.Errorf("fallbackName(%s, %s) = %q, want %q", tc.op, tc.url, got, tc.want)
 		}
 	}
 }
