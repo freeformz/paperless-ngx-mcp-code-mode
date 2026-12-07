@@ -247,14 +247,15 @@ func (mp *mcpProcess) executeFailure(code string) (failure struct {
 }
 
 // TestExecuteStdio runs execute through the real mcp command against the
-// real image: with the defaults, in read-only mode, and with tight limits.
+// real image: with writes allowed, in the default read-only mode, and with
+// tight limits.
 func TestExecuteStdio(t *testing.T) {
 	p := paperlesstest.Start(t)
 	p.UploadText(t, "note.txt", "a note")
 	cache := t.TempDir()
 
-	t.Run("defaults", func(t *testing.T) {
-		mp := startMCP(t, p, cache)
+	t.Run("writes allowed", func(t *testing.T) {
+		mp := startMCP(t, p, cache, "PAPERLESS_MCP_READ_ONLY=false")
 		mp.initialize()
 		text, isErr := mp.execute(`
 for (const name of ["alpha", "beta", "gamma"]) await api.tags_create({}, { name });
@@ -293,8 +294,8 @@ return names;
 		}
 	})
 
-	t.Run("read-only", func(t *testing.T) {
-		mp := startMCP(t, p, cache, "PAPERLESS_MCP_READ_ONLY=true")
+	t.Run("read-only by default", func(t *testing.T) {
+		mp := startMCP(t, p, cache)
 		mp.initialize()
 		text, isErr := mp.execute(`
 const out = [];

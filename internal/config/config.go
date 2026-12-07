@@ -25,7 +25,9 @@ type Config struct {
 	URL   BaseURL `env:"PAPERLESS_URL,required,notEmpty"`
 	Token Token   `env:"PAPERLESS_TOKEN,required,notEmpty,unset"`
 
-	ReadOnly bool `env:"PAPERLESS_MCP_READ_ONLY" envDefault:"false"`
+	// ReadOnly is on unless PAPERLESS_MCP_READ_ONLY=false: writes need an
+	// explicit opt-in.
+	ReadOnly bool `env:"PAPERLESS_MCP_READ_ONLY" envDefault:"true"`
 
 	// CacheDir is empty when unset; the spec cache then picks a default (#7).
 	CacheDir AbsPath `env:"PAPERLESS_MCP_CACHE_DIR"`

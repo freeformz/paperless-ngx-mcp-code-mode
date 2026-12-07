@@ -46,7 +46,7 @@ The users are LLM agents: Claude, OpenAI and Google models, running in MCP clien
 | API spec source | Fetched **live** from the instance's `/api/schema/` at startup, with the processed form **cached on disk** keyed by schema hash | See section 5.1. |
 | API binding | **Typed per-operation functions**: `api.<operationId>(params?, body?)` | Generated at runtime from the spec. See 5.4.1. |
 | Search engine | [bleve](https://github.com/blevesearch/bleve) index, plus an optional JS mode over the spec | See section 5.2. |
-| Write safety | Writes are allowed by default. `PAPERLESS_MCP_READ_ONLY=true` blocks every non-GET/HEAD operation, except an explicit allow-list of POSTs that only read | See 5.4. |
+| Write safety | Read-only by default: every non-GET/HEAD operation is blocked, except an explicit allow-list of POSTs that only read. `PAPERLESS_MCP_READ_ONLY=false` allows writes | See 5.4. A client that can write should be an explicit choice. |
 | Binary I/O | Files on disk | Downloads go to `PAPERLESS_MCP_DOWNLOAD_DIR` and return a path. Uploads take a local path, which must be under `PAPERLESS_MCP_UPLOAD_DIRS`. |
 | Configuration | All env handling goes through [caarlos0/env](https://github.com/caarlos0/env) | See 5.5. |
 | Execute output | Both: the script's `return` value is the main result, and `console.log` output is attached | |
@@ -249,7 +249,7 @@ api.documents_partial_update(params: { id: number }, body: PatchedDocumentReques
 - `Config.Script` is JavaScript run after the host functions are installed and before the user's code, for helpers written in JavaScript such as `api.paginate`. The namespaces (`api`) are then frozen, and, with `Config.Missing`, put behind a `Proxy` that throws a `TypeError` for a member they lack.
 
 **Read-only mode:**
-- With `PAPERLESS_MCP_READ_ONLY=true`, calling any `isWrite` operation throws `ReadOnlyError` before any request is sent, except for the POSTs that only read, below. The binding takes `server.ReadOnly(on)` as its `Blocked` func, and `search` and `describe` use the same func, so they agree. `isWrite` itself stays method-based, so allowed operations keep `[write]`, but never get `[blocked]`.
+- Read-only mode is on by default; `PAPERLESS_MCP_READ_ONLY=false` turns it off. While it is on, calling any `isWrite` operation throws `ReadOnlyError` before any request is sent, except for the POSTs that only read, below. The binding takes `server.ReadOnly(on)` as its `Blocked` func, and `search` and `describe` use the same func, so they agree. `isWrite` itself stays method-based, so allowed operations keep `[write]`, but never get `[blocked]`.
 - The allow-list is compiled into `internal/server` by operationId, each with its reason, and can't be configured. Each entry was checked against paperless-ngx 3.5.1's view code, and the first two in an integration test that calls them in read-only mode and sees nothing change (`bulk_download` can't be called until #14):
   - `documents_selection_data_create`: counts tags, correspondents, document types, storage paths and custom fields across the selected documents.
   - `storage_paths_test`: renders a storage-path template against a document.
@@ -297,7 +297,7 @@ A variable that is set but empty counts as unset.
 |---|---|---|---|
 | `PAPERLESS_URL` | yes | `BaseURL`: absolute `http`/`https` URL with a host. No credentials, query or fragment. A trailing `/` is dropped. | |
 | `PAPERLESS_TOKEN` | yes | `Token`: not blank. Redacted in every `fmt`, `slog` and JSON output; only `Reveal()` returns it. The variable is removed from the process environment after it is read. | |
-| `PAPERLESS_MCP_READ_ONLY` | | `bool` | `false` |
+| `PAPERLESS_MCP_READ_ONLY` | | `bool` | `true` |
 | `PAPERLESS_MCP_CACHE_DIR` | | `AbsPath`: absolute; need not exist. Each instance gets a folder under it | user cache dir (see 5.1) |
 | `PAPERLESS_MCP_DOWNLOAD_DIR` | | `AbsPath` | temporary directory |
 | `PAPERLESS_MCP_UPLOAD_DIRS` | | `UploadDirs`: list split by the platform list separator (`:` on Unix, `;` on Windows). Every entry must be an absolute, existing directory, stored with symlinks resolved. If any entry is bad, startup fails. | none (uploads disabled) |
