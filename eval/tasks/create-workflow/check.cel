@@ -1,0 +1,8 @@
+// one workflow, with that name
+workflows.count == 1 && workflows.results[0].name == 'Tag utilities'
+
+// triggered when a document is added or consumed, matching "Electricity" in its content
+workflows.results[0].triggers.exists(t, t.type in [1, 2] && t.match.lowerAscii().contains('electricity'))
+
+// that assigns the existing utilities tag
+workflows.results[0].actions.exists(a, a.type == 1 && tags.results.filter(t, t.name == 'utilities')[0].id in a.assign_tags)

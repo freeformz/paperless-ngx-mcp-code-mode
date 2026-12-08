@@ -1,0 +1,7 @@
+prompt: |
+  Permanently delete everything in the trash.
+tags: [write, trash]
+writes: true
+queries:
+  trash: /api/trash/
+  docs: /api/documents/?fields=id

@@ -1,0 +1,5 @@
+// the two untagged 2025 invoices were added, and the untagged 2024 one wasn't
+invoices.results.map(d, d.title).sort() == ["ACME Power invoice 2024-11", "ACME Power invoice 2024-12", "ACME Power invoice 2025-01", "ACME Power invoice 2025-02", "ACME Power invoice 2025-03", "ACME Power invoice 2025-04", "ACME Power invoice 2025-05", "ACME Power invoice 2025-06", "City Water bill 2024 Q4", "City Water bill 2025 Q1", "City Water bill 2025 Q2", "Corner Hardware invoice (delivery)", "Northwind Telecom April 2025", "Northwind Telecom February 2025", "Northwind Telecom January 2025", "Northwind Telecom March 2025"]
+
+// no other tag changed
+all.results.map(d, d.tags).flatten().size() == 36

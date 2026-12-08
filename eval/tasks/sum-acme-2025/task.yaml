@@ -1,0 +1,3 @@
+prompt: |
+  What is the total of the Amount custom field across all of ACME Power's 2025 invoices? Reply with only the total in euros.
+tags: [read, aggregate, custom-fields]

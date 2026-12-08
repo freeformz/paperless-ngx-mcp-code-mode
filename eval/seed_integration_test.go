@@ -36,10 +36,12 @@ func TestSeedApplies(t *testing.T) {
 		return n
 	}
 	for path, want := range map[string]int64{
-		"/api/documents/?fields=id": int64(len(s.Documents)),
+		"/api/documents/?fields=id": int64(len(s.Documents)) - 1, // one is in the trash
 		"/api/documents/?fields=id&tags__name__iexact=invoice&created__year=2025":               11,
 		"/api/documents/?fields=id&tags__name__iexact=paid":                                     3,
-		"/api/documents/?fields=id&custom_field_query=%5B%22Amount%22%2C%22exists%22%2Ctrue%5D": 16,
+		"/api/documents/?fields=id&custom_field_query=%5B%22Amount%22%2C%22exists%22%2Ctrue%5D": 19,
+		"/api/trash/": 1,
+		"/api/documents/?fields=id&document_type__name__iexact=Invoice&is_tagged=0&created__year=2025": 2,
 	} {
 		if got := count(path); got != want {
 			t.Errorf("GET %s: count = %d, want %d", path, got, want)

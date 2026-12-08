@@ -1,0 +1,3 @@
+prompt: |
+  What refund does the income tax assessment for 2024 say is due? Reply with only the amount.
+tags: [read, lookup]

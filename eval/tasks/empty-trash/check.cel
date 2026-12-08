@@ -1,0 +1,5 @@
+// the trash is empty
+trash.count == 0
+
+// and nothing outside it was deleted
+docs.count == 26

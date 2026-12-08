@@ -1,0 +1,23 @@
+[
+  {
+    "name": "exactly it",
+    "pass": true,
+    "vars": {
+      "answer": "Corner Hardware receipt (tools)"
+    }
+  },
+  {
+    "name": "missed it",
+    "pass": false,
+    "vars": {
+      "answer": "None"
+    }
+  },
+  {
+    "name": "one too many",
+    "pass": false,
+    "vars": {
+      "answer": "Corner Hardware receipt (tools)\nACME Power invoice 2025-02"
+    }
+  }
+]

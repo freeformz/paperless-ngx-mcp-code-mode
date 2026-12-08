@@ -53,6 +53,8 @@ type SeedDocument struct {
 	DocumentType  string            `yaml:"document_type"`
 	Tags          []string          `yaml:"tags"`
 	CustomFields  map[string]string `yaml:"custom_fields"`
+	// Trashed moves the document to the trash once it's loaded.
+	Trashed bool `yaml:"trashed"`
 }
 
 // LoadSeed reads and checks seed.yaml in dir.
@@ -216,7 +218,7 @@ func (s *Seed) Apply(ctx context.Context, in *paperlesstest.Instance) error {
 	return errors.Join(errs...)
 }
 
-func (s *Seed) upload(ctx context.Context, in *paperlesstest.Instance, d SeedDocument, ids map[string]map[string]int, fieldIDs map[string]int) error {
+func (s *Seed) upload(ctx context.Context, in *paperlesstest.Instance, d SeedDocument, ids map[string]map[string]int, fieldIDs map[string]int) (err error) {
 	name, contentType, data := d.File, "", []byte(d.Text)
 	if d.File == "" {
 		name, contentType = slug(d.Title)+".txt", "text/plain"
@@ -240,6 +242,13 @@ func (s *Seed) upload(ctx context.Context, in *paperlesstest.Instance, d SeedDoc
 	doc, err := in.Upload(ctx, name, contentType, data, fields)
 	if err != nil {
 		return fmt.Errorf("seed %s: %w", d.Title, err)
+	}
+	if d.Trashed {
+		defer func() {
+			if err == nil {
+				_, err = send(ctx, in, http.MethodDelete, fmt.Sprintf("/api/documents/%d/", doc), nil)
+			}
+		}()
 	}
 	if len(d.CustomFields) == 0 {
 		return nil

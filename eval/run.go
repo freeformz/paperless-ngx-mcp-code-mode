@@ -210,6 +210,11 @@ func (h *harness) runJob(ctx context.Context, j job) Record {
 		rec.Reasons = append(rec.Reasons, fmt.Sprintf("the agent used %d tools outside the MCP server", out.Metrics.OtherToolCalls))
 	}
 
+	// An upload or bulk edit the agent started may still be running; check
+	// the state it leaves, not a moment in the middle.
+	if err := waitIdle(ctx, in); err != nil {
+		return fail("waiting for paperless's tasks: %v", err)
+	}
 	vals := map[string]any{"answer": out.Answer, "files": files}
 	if vals["downloads"], err = listDownloads(vars.DownloadDir); err != nil {
 		return fail("downloads: %v", err)
@@ -226,6 +231,46 @@ func (h *harness) runJob(ctx context.Context, j job) Record {
 	rec.Reasons = append(rec.Reasons, runChecks(j.task.Checks, vals)...)
 	rec.Pass = rec.Error == "" && len(rec.Reasons) == 0
 	return rec
+}
+
+// waitIdle waits until paperless has no pending or running task.
+func waitIdle(ctx context.Context, in *paperlesstest.Instance) error {
+	deadline := time.Now().Add(3 * time.Minute)
+	for {
+		b, err := send(ctx, in, http.MethodGet, "/api/tasks/?page_size=1000", nil)
+		if err != nil {
+			return err
+		}
+		v, err := decodeJSON(b)
+		if err != nil {
+			return err
+		}
+		// A plain list in older releases, paginated in 3.5.1.
+		list, ok := v.([]any)
+		if !ok {
+			m, _ := v.(map[string]any)
+			list, _ = m["results"].([]any)
+		}
+		busy := false
+		for _, t := range list {
+			s, _ := t.(map[string]any)["status"].(string)
+			switch strings.ToUpper(s) {
+			case "PENDING", "STARTED", "RETRY", "RECEIVED":
+				busy = true
+			}
+		}
+		if !busy {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("tasks still running after 3 minutes")
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
 }
 
 // listDownloads lists every file under dir, with name relative to it.

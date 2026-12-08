@@ -1,0 +1,5 @@
+// the statement has the amount (paperless stores monetary values as EUR2904.17)
+doc.results.size() == 1 && doc.results[0].custom_fields.exists(f, string(f.value).matches('^(EUR)?2904\\.17$'))
+
+// no other document gained or lost an Amount: the seed has 19
+with_amount.count == 20

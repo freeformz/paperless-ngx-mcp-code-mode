@@ -1,0 +1,8 @@
+// the tag exists, once
+tags.results.filter(t, t.name.lowerAscii() == 'water').size() == 1 && tags.count == 7
+
+// it's on exactly the City Water bills
+water.results.map(d, d.title).sort() == ["City Water bill 2024 Q4", "City Water bill 2025 Q1", "City Water bill 2025 Q2"]
+
+// and no other tag changed: the seed has 34 tag assignments
+all.results.map(d, d.tags).flatten().size() == 37

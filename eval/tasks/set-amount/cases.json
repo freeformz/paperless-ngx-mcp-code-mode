@@ -1,0 +1,89 @@
+[
+  {
+    "name": "set",
+    "pass": true,
+    "vars": {
+      "doc": {
+        "count": 1,
+        "results": [
+          {
+            "id": 1,
+            "custom_fields": [
+              {
+                "field": 1,
+                "value": "EUR2904.17"
+              }
+            ]
+          }
+        ]
+      },
+      "with_amount": {
+        "count": 20
+      }
+    }
+  },
+  {
+    "name": "untouched",
+    "pass": false,
+    "vars": {
+      "doc": {
+        "count": 1,
+        "results": [
+          {
+            "id": 1,
+            "custom_fields": []
+          }
+        ]
+      },
+      "with_amount": {
+        "count": 19
+      }
+    }
+  },
+  {
+    "name": "wrong value",
+    "pass": false,
+    "vars": {
+      "doc": {
+        "count": 1,
+        "results": [
+          {
+            "id": 1,
+            "custom_fields": [
+              {
+                "field": 1,
+                "value": "EUR2904.00"
+              }
+            ]
+          }
+        ]
+      },
+      "with_amount": {
+        "count": 20
+      }
+    }
+  },
+  {
+    "name": "set on every document",
+    "pass": false,
+    "vars": {
+      "doc": {
+        "count": 1,
+        "results": [
+          {
+            "id": 1,
+            "custom_fields": [
+              {
+                "field": 1,
+                "value": "EUR2904.17"
+              }
+            ]
+          }
+        ]
+      },
+      "with_amount": {
+        "count": 26
+      }
+    }
+  }
+]

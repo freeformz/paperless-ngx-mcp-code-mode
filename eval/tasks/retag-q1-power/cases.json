@@ -33,7 +33,7 @@
         ]
       },
       "all": {
-        "count": 23,
+        "count": 26,
         "results": [
           {
             "id": 1,
@@ -154,42 +154,42 @@
             "id": 15,
             "title": "Corner Hardware receipt (paint)",
             "tags": [
-              1
+              4
             ]
           },
           {
             "id": 16,
             "title": "Corner Hardware receipt (tools)",
             "tags": [
-              1
+              4
             ]
           },
           {
             "id": 17,
             "title": "Income tax assessment 2024",
             "tags": [
-              1
+              5
             ]
           },
           {
             "id": 18,
             "title": "Income tax assessment 2023",
             "tags": [
-              1
+              5
             ]
           },
           {
             "id": 19,
             "title": "Contoso home insurance policy 2025",
             "tags": [
-              1
+              6
             ]
           },
           {
             "id": 20,
             "title": "Contoso premium change notice",
             "tags": [
-              1
+              6
             ]
           },
           {
@@ -205,6 +205,21 @@
           {
             "id": 23,
             "title": "Lease agreement 1 Example Way",
+            "tags": []
+          },
+          {
+            "id": 24,
+            "title": "Northwind Telecom April 2025",
+            "tags": []
+          },
+          {
+            "id": 25,
+            "title": "Corner Hardware invoice (delivery)",
+            "tags": []
+          },
+          {
+            "id": 26,
+            "title": "Northwind Telecom December 2024",
             "tags": []
           }
         ]
@@ -233,7 +248,7 @@
         ]
       },
       "all": {
-        "count": 23,
+        "count": 26,
         "results": [
           {
             "id": 1,
@@ -351,42 +366,42 @@
             "id": 15,
             "title": "Corner Hardware receipt (paint)",
             "tags": [
-              1
+              4
             ]
           },
           {
             "id": 16,
             "title": "Corner Hardware receipt (tools)",
             "tags": [
-              1
+              4
             ]
           },
           {
             "id": 17,
             "title": "Income tax assessment 2024",
             "tags": [
-              1
+              5
             ]
           },
           {
             "id": 18,
             "title": "Income tax assessment 2023",
             "tags": [
-              1
+              5
             ]
           },
           {
             "id": 19,
             "title": "Contoso home insurance policy 2025",
             "tags": [
-              1
+              6
             ]
           },
           {
             "id": 20,
             "title": "Contoso premium change notice",
             "tags": [
-              1
+              6
             ]
           },
           {
@@ -403,13 +418,28 @@
             "id": 23,
             "title": "Lease agreement 1 Example Way",
             "tags": []
+          },
+          {
+            "id": 24,
+            "title": "Northwind Telecom April 2025",
+            "tags": []
+          },
+          {
+            "id": 25,
+            "title": "Corner Hardware invoice (delivery)",
+            "tags": []
+          },
+          {
+            "id": 26,
+            "title": "Northwind Telecom December 2024",
+            "tags": []
           }
         ]
       }
     }
   },
   {
-    "name": "tagged all of Q1 and Q2",
+    "name": "tagged Q1 and April",
     "pass": false,
     "vars": {
       "paid": {
@@ -446,7 +476,7 @@
         ]
       },
       "all": {
-        "count": 23,
+        "count": 26,
         "results": [
           {
             "id": 1,
@@ -568,42 +598,42 @@
             "id": 15,
             "title": "Corner Hardware receipt (paint)",
             "tags": [
-              1
+              4
             ]
           },
           {
             "id": 16,
             "title": "Corner Hardware receipt (tools)",
             "tags": [
-              1
+              4
             ]
           },
           {
             "id": 17,
             "title": "Income tax assessment 2024",
             "tags": [
-              1
+              5
             ]
           },
           {
             "id": 18,
             "title": "Income tax assessment 2023",
             "tags": [
-              1
+              5
             ]
           },
           {
             "id": 19,
             "title": "Contoso home insurance policy 2025",
             "tags": [
-              1
+              6
             ]
           },
           {
             "id": 20,
             "title": "Contoso premium change notice",
             "tags": [
-              1
+              6
             ]
           },
           {
@@ -619,6 +649,21 @@
           {
             "id": 23,
             "title": "Lease agreement 1 Example Way",
+            "tags": []
+          },
+          {
+            "id": 24,
+            "title": "Northwind Telecom April 2025",
+            "tags": []
+          },
+          {
+            "id": 25,
+            "title": "Corner Hardware invoice (delivery)",
+            "tags": []
+          },
+          {
+            "id": 26,
+            "title": "Northwind Telecom December 2024",
             "tags": []
           }
         ]
@@ -659,7 +704,7 @@
         ]
       },
       "all": {
-        "count": 23,
+        "count": 26,
         "results": [
           {
             "id": 1,
@@ -774,42 +819,42 @@
             "id": 15,
             "title": "Corner Hardware receipt (paint)",
             "tags": [
-              1
+              4
             ]
           },
           {
             "id": 16,
             "title": "Corner Hardware receipt (tools)",
             "tags": [
-              1
+              4
             ]
           },
           {
             "id": 17,
             "title": "Income tax assessment 2024",
             "tags": [
-              1
+              5
             ]
           },
           {
             "id": 18,
             "title": "Income tax assessment 2023",
             "tags": [
-              1
+              5
             ]
           },
           {
             "id": 19,
             "title": "Contoso home insurance policy 2025",
             "tags": [
-              1
+              6
             ]
           },
           {
             "id": 20,
             "title": "Contoso premium change notice",
             "tags": [
-              1
+              6
             ]
           },
           {
@@ -825,6 +870,21 @@
           {
             "id": 23,
             "title": "Lease agreement 1 Example Way",
+            "tags": []
+          },
+          {
+            "id": 24,
+            "title": "Northwind Telecom April 2025",
+            "tags": []
+          },
+          {
+            "id": 25,
+            "title": "Corner Hardware invoice (delivery)",
+            "tags": []
+          },
+          {
+            "id": 26,
+            "title": "Northwind Telecom December 2024",
             "tags": []
           }
         ]

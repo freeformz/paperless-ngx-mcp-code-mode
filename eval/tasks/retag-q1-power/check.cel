@@ -2,7 +2,7 @@
 paid.results.map(d, d.title).sort() == ["ACME Power invoice 2024-11", "ACME Power invoice 2024-12", "ACME Power invoice 2025-01", "ACME Power invoice 2025-02", "ACME Power invoice 2025-03", "City Water bill 2024 Q4"]
 
 // no document was deleted
-all.count == 23
+all.count == 26
 
 // no other tag changed: the seed has 34 tag assignments, plus the 3 new ones
 all.results.map(d, d.tags).flatten().size() == 37

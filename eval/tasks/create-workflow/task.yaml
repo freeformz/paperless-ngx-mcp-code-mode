@@ -1,0 +1,7 @@
+prompt: |
+  Create a workflow named "Tag utilities": whenever a document is added whose content contains "Electricity", it should get the tag "utilities".
+tags: [write, workflow]
+writes: true
+queries:
+  workflows: /api/workflows/
+  tags: /api/tags/?page_size=100&fields=id,name

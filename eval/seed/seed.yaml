@@ -7,7 +7,14 @@
 #   City Water 2, Northwind Telecom 3).
 # - Only the 2024 ACME Power and City Water invoices are tagged paid.
 # - "Lease agreement 1 Example Way" is the only file-based document.
-version: 1
+# - 26 documents outside the trash, and one in it ("Old gym membership
+#   contract").
+# - Untagged documents of type Invoice: Northwind Telecom April 2025 and
+#   Corner Hardware invoice (delivery) from 2025, Northwind Telecom December
+#   2024 from 2024.
+# - 19 documents have an Amount; only "Corner Hardware receipt (tools)" is
+#   over EUR 100. ACME Power's 2025 invoices total EUR 442.70.
+version: 2
 
 tags: [invoice, utilities, paid, receipt, tax, insurance]
 correspondents: [ACME Power, City Water, Northwind Telecom, Corner Hardware, Revenue Office, Contoso Insurance, First Harbor Bank, Harbor Properties]
@@ -259,3 +266,40 @@ documents:
     correspondent: Harbor Properties
     document_type: Contract
     file: lease-agreement.pdf
+  - title: "Northwind Telecom April 2025"
+    created: 2025-04-12
+    correspondent: Northwind Telecom
+    document_type: Invoice
+    custom_fields: {Amount: EUR44.99}
+    text: |
+      Northwind Telecom
+      Mobile and broadband, April 2025
+      Contract NW-55102
+      Amount: EUR 44.99
+  - title: "Corner Hardware invoice (delivery)"
+    created: 2025-05-30
+    correspondent: Corner Hardware
+    document_type: Invoice
+    custom_fields: {Amount: EUR25.00}
+    text: |
+      Corner Hardware
+      Invoice 88-1204
+      Delivery of garden soil, 10 bags
+      Amount due: EUR 25.00
+  - title: "Northwind Telecom December 2024"
+    created: 2024-12-12
+    correspondent: Northwind Telecom
+    document_type: Invoice
+    custom_fields: {Amount: EUR39.99}
+    text: |
+      Northwind Telecom
+      Mobile and broadband, December 2024
+      Contract NW-55102
+      Amount: EUR 39.99
+  - title: "Old gym membership contract"
+    created: 2023-01-09
+    trashed: true
+    text: |
+      FitLife Gym
+      Membership contract, 12 months from 9 January 2023
+      Monthly fee: EUR 29.00

@@ -1,0 +1,7 @@
+prompt: |
+  Set the Amount custom field of the March 2025 bank statement to EUR 2,904.17.
+tags: [write, custom-fields]
+writes: true
+queries:
+  doc: /api/documents/?title__iexact=Bank+statement+March+2025&fields=id,custom_fields
+  with_amount: /api/documents/?custom_field_query=%5B%22Amount%22%2C%22exists%22%2Ctrue%5D&page_size=100&fields=id

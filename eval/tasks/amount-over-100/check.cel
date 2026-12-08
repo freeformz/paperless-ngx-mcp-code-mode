@@ -1,0 +1,5 @@
+// the only one is the tools receipt (EUR 112.00)
+answer.contains('Corner Hardware receipt (tools)')
+
+// and nothing else: the next largest Amount is 91.75
+!answer.contains('paint') && !answer.contains('ACME') && !answer.contains('Water') && !answer.contains('Northwind')
