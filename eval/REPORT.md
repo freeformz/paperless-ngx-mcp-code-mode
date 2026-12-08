@@ -72,8 +72,8 @@ The curated record of eval runs that informed a decision. Raw results stay in `e
 5. **No overlay notes yet.** No failure called for one. The workflow trigger types are the nearest candidate: GPT chose "updated" for "added" once, and the enum's meaning is in its description, which `describe` shows. Revisit if it recurs.
 6. **No new sandbox globals.** No script used `Intl`, `URL`, `TextEncoder` or `crypto`.
 7. **Follow-ups**, each its own issue:
-   - Work around the 3.5.1 `trash_list` schema (no response body), linking paperless-ngx#14916, so `api.paginate` and the typed result work.
-   - Whether the binding should accept a single value for an array query parameter (`tags__id__all: 1` → `[1]`), the most common validation error. Agents recovered in one retry each time, so it's a token cost, not a failure.
+   - #45: work around the 3.5.1 `trash_list` schema (no response body), linking paperless-ngx#14916, so `api.paginate` and the typed result work.
+   - #46: whether the binding should accept a single value for an array query parameter (`tags__id__all: 1` → `[1]`), the most common validation error. Agents recovered in one retry each time, so it's a token cost, not a failure.
 
 ### Harness changes this run led to
 
