@@ -67,6 +67,67 @@ var paramFixes = []paramFix{
 	},
 }
 
+// A responseFix gives operations whose 2xx responses declare no body the
+// JSON response they actually send. Like the others, it does nothing once
+// the schema declares a body, and TestSchemaFixesStillNeeded checks that the
+// fixture still lacks one.
+type responseFix struct {
+	operations []string
+	// response builds the 200 response's schema from doc, or returns nil
+	// when doc lacks what it needs, and then the fix is skipped.
+	response func(doc *openapi3.T) *openapi3.SchemaRef
+}
+
+var responseFixes = []responseFix{
+	{
+		// The trash views declare no response: GET /api/trash/ returns a
+		// paginated list of documents, and POST (restore or empty)
+		// returns {result, doc_ids}. Upstream fixed both after 3.5.1:
+		// https://github.com/paperless-ngx/paperless-ngx/pull/14916
+		operations: []string{"trash_list"},
+		response: func(doc *openapi3.T) *openapi3.SchemaRef {
+			if doc.Components == nil {
+				return nil
+			}
+			page := doc.Components.Schemas["PaginatedDocumentList"]
+			if page == nil || page.Value == nil {
+				return nil
+			}
+			// A ref, resolved as the loader resolves the schema's own.
+			return openapi3.NewSchemaRef("#/components/schemas/PaginatedDocumentList", page.Value)
+		},
+	},
+	{
+		// See trash_list above.
+		operations: []string{"trash_create"},
+		response: func(*openapi3.T) *openapi3.SchemaRef {
+			s := openapi3.NewObjectSchema().
+				WithProperty("result", openapi3.NewStringSchema()).
+				WithProperty("doc_ids", openapi3.NewArraySchema().WithItems(openapi3.NewIntegerSchema()))
+			s.Required = []string{"result", "doc_ids"}
+			return s.NewRef()
+		},
+	},
+}
+
+// noBody reports whether op has 2xx responses and none of them has content.
+func noBody(op *openapi3.Operation) bool {
+	if op.Responses == nil {
+		return false
+	}
+	any2xx := false
+	for code, r := range op.Responses.Map() {
+		if !strings.HasPrefix(code, "2") {
+			continue
+		}
+		any2xx = true
+		if r.Value == nil || len(r.Value.Content) > 0 {
+			return false
+		}
+	}
+	return any2xx
+}
+
 // internalDocstrings are operation descriptions that are Django code
 // comments rather than documentation: drf-spectacular takes a view's
 // docstring as its operations' description, and these views' docstrings
@@ -89,7 +150,8 @@ func description(s string) string {
 	return s
 }
 
-// applyFixes applies each schemaFix and paramFix whose mistake is in doc.
+// applyFixes applies each schemaFix, paramFix and responseFix whose mistake
+// is in doc.
 func applyFixes(doc *openapi3.T) {
 	for _, f := range schemaFixes {
 		for _, name := range f.schemas {
@@ -103,6 +165,18 @@ func applyFixes(doc *openapi3.T) {
 	}
 	for _, item := range doc.Paths.Map() {
 		for _, op := range item.Operations() {
+			for _, f := range responseFixes {
+				if !slices.Contains(f.operations, op.OperationID) || !noBody(op) {
+					continue
+				}
+				if s := f.response(doc); s != nil {
+					desc := "OK"
+					op.Responses = openapi3.NewResponses(openapi3.WithStatus(200, &openapi3.ResponseRef{Value: &openapi3.Response{
+						Description: &desc,
+						Content:     openapi3.NewContentWithJSONSchemaRef(s),
+					}}))
+				}
+			}
 			for _, f := range paramFixes {
 				if !slices.Contains(f.operations, op.OperationID) {
 					continue

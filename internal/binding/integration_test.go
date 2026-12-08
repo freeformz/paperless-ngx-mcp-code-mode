@@ -89,6 +89,19 @@ try { await api.documents_list({ tags__id__all: [1, "x"] }); } catch (e) { retur
 `, `["ValidationError",["params.tags__id__all[1]"]]`)
 	})
 
+	t.Run("trash responses are typed", func(t *testing.T) {
+		// The 3.5.1 schema declares no response for either trash operation;
+		// internal/spec/fixes.go supplies them (#45).
+		check(t, b, `
+const doc = (await api.documents_list({ page_size: 1 })).results[0];
+await api.documents_destroy({ id: doc.id });
+const trashed = [];
+for await (const d of api.paginate("trash_list", {})) trashed.push(d.id);
+const restored = await api.trash_create({}, { action: "restore", documents: [doc.id] });
+return [trashed.includes(doc.id), restored.result, restored.doc_ids.includes(doc.id)];
+`, `[true,"OK",true]`)
+	})
+
 	t.Run("fields are comma-joined", func(t *testing.T) {
 		check(t, b, `
 const page = await api.documents_list({ fields: ["id", "title"] });

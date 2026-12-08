@@ -186,6 +186,21 @@ func TestSchemaFixesStillNeeded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, f := range responseFixes {
+		for _, id := range f.operations {
+			var found *openapi3.Operation
+			for _, item := range raw.Paths.Map() {
+				for _, op := range item.Operations() {
+					if op.OperationID == id {
+						found = op
+					}
+				}
+			}
+			if found == nil || !noBody(found) {
+				t.Errorf("the fixture's %s declares a response body now; remove its responseFix", id)
+			}
+		}
+	}
 	for _, f := range paramFixes {
 		for _, id := range f.operations {
 			var found *openapi3.Parameter

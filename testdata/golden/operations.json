@@ -6822,7 +6822,26 @@
       },
       "responses": [
         {
-          "status": "200"
+          "status": "200",
+          "contentType": "application/json",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "doc_ids": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                }
+              },
+              "result": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "result",
+              "doc_ids"
+            ]
+          }
         }
       ],
       "isWrite": true,
@@ -6856,12 +6875,16 @@
       ],
       "responses": [
         {
-          "status": "200"
+          "status": "200",
+          "contentType": "application/json",
+          "schema": {
+            "ref": "PaginatedDocumentList"
+          }
         }
       ],
       "isWrite": false,
       "isBinaryResponse": false,
-      "isPaginated": false
+      "isPaginated": true
     },
     {
       "operationId": "ui_settings_create",
