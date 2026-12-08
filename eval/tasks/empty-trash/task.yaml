@@ -1,5 +1,5 @@
 prompt: |
-  Permanently delete everything in the trash.
+  Permanently delete everything in Paperless's trash.
 tags: [write, trash]
 writes: true
 queries:

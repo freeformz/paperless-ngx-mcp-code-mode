@@ -287,8 +287,10 @@ func (codexAdapter) command(r AgentRun) ([]string, error) {
 		// keeps codex's own shell from writing or reaching the network.
 		"--ephemeral", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules",
 		"--sandbox", "read-only",
-		// Turn off codex's own shell, so the server's tools are all it has.
+		// Turn off codex's own shell and web search, so the server's tools
+		// are all it has.
 		"--disable", "shell_tool", "--disable", "unified_exec",
+		"-c", "web_search=\"disabled\"",
 		"-c", "approval_policy=\"never\"",
 		"-c", srv + ".command=" + tomlString(r.Command[0]),
 		"-c", srv + ".args=[" + strings.Join(args, ",") + "]",
