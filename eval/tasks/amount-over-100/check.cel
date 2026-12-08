@@ -1,5 +1,6 @@
 // the only one is the tools receipt (EUR 112.00)
 answer.contains('Corner Hardware receipt (tools)')
 
-// and nothing else: the next largest Amount is 91.75
-!answer.contains('paint') && !answer.contains('ACME') && !answer.contains('Water') && !answer.contains('Northwind')
+// and no other document with an Amount is listed: no other title stands on a
+// line of its own (mentioning one in a sentence is fine)
+!answer.matches('(?m)^[^A-Za-z]*(ACME Power invoice 2025-01|ACME Power invoice 2025-02|ACME Power invoice 2025-03|ACME Power invoice 2025-04|ACME Power invoice 2025-05|ACME Power invoice 2025-06|ACME Power invoice 2024-11|ACME Power invoice 2024-12|City Water bill 2024 Q4|City Water bill 2025 Q1|City Water bill 2025 Q2|Northwind Telecom January 2025|Northwind Telecom February 2025|Northwind Telecom March 2025|Corner Hardware receipt \\(paint\\)|Northwind Telecom April 2025|Corner Hardware invoice \\(delivery\\)|Northwind Telecom December 2024)[^A-Za-z]*$')

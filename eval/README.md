@@ -2,6 +2,8 @@
 
 `go run ./eval` (or `make eval`) runs a task suite against MCP servers with real agents, and scores each run by checking paperless-ngx's state afterwards. For now it compares this server with [paperless-ngx-mcp](https://github.com/freeformz/paperless-ngx-mcp) (#16). Once that server is retired, the suite stays as this server's end-to-end smoke and regression test, with `-baseline` comparing a run against an earlier one. Nothing in it depends on there being two servers.
 
+Stop a run with Ctrl-C (SIGINT) or SIGTERM: the containers of runs in progress are then removed. A SIGKILL leaves them behind, and with Ryuk off (as on socktainer) nothing reaps them.
+
 It costs model tokens, and it needs the agent CLIs logged in (`claude`, `codex`) and a Docker-compatible API (see `testdata/README.md`). CI never runs it. CI runs only the tests in this directory, which load the config, the seed and every task, and check every task's checks against its `cases.json`.
 
 ## A run

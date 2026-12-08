@@ -1,2 +1,2 @@
 // the answer is 11 (seed: ACME Power 6, City Water 2, Northwind Telecom 3)
-answer.trim().matches('^[*_]*11[*_]*\\.?$')
+answer.matches('(^|[^0-9.,])11([^0-9]|$)')

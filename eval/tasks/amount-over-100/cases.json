@@ -19,5 +19,19 @@
     "vars": {
       "answer": "Corner Hardware receipt (tools)\nACME Power invoice 2025-02"
     }
+  },
+  {
+    "name": "explains the next largest",
+    "pass": true,
+    "vars": {
+      "answer": "Only one document has an Amount over EUR 100:\n\nCorner Hardware receipt (tools)\n\nThe next highest is EUR 91.75 (ACME Power invoice 2025-02)."
+    }
+  },
+  {
+    "name": "bulleted extra",
+    "pass": false,
+    "vars": {
+      "answer": "- Corner Hardware receipt (tools)\n- **Corner Hardware receipt (paint)**"
+    }
   }
 ]

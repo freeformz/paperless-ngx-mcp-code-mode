@@ -274,6 +274,7 @@ func TestCommands(t *testing.T) {
 		`"A B"="say \"hi\""`,
 		`PAPERLESS_URL="http://x"`,
 		"--sandbox read-only",
+		"--disable shell_tool --disable unified_exec",
 		`mcp_servers.paperless.default_tools_approval_mode="approve"`,
 		"-- do it",
 	} {

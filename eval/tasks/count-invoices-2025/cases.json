@@ -14,6 +14,13 @@
     }
   },
   {
+    "name": "in a sentence",
+    "pass": true,
+    "vars": {
+      "answer": "There are 11 invoices from 2025."
+    }
+  },
+  {
     "name": "wrong number",
     "pass": false,
     "vars": {
@@ -21,10 +28,17 @@
     }
   },
   {
-    "name": "a sentence",
+    "name": "first page only",
     "pass": false,
     "vars": {
-      "answer": "There are 11 invoices, plus 2 more from 2024."
+      "answer": "There are 10."
+    }
+  },
+  {
+    "name": "a decimal",
+    "pass": false,
+    "vars": {
+      "answer": "2.11"
     }
   }
 ]

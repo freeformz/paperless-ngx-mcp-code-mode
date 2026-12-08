@@ -26,5 +26,12 @@
     "vars": {
       "answer": "380.40"
     }
+  },
+  {
+    "name": "in a sentence",
+    "pass": true,
+    "vars": {
+      "answer": "The six invoices total EUR 442.70."
+    }
   }
 ]

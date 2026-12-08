@@ -26,5 +26,12 @@
     "vars": {
       "answer": ""
     }
+  },
+  {
+    "name": "in a sentence",
+    "pass": true,
+    "vars": {
+      "answer": "The 2024 assessment says a refund of EUR 312.40 is due."
+    }
   }
 ]
