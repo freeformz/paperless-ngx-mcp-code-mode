@@ -109,6 +109,12 @@ PAPERLESS_MCP_POLICIES=$'reads|op.onlyReads || op.operationId == "bulk_edit"\nta
 
 The details are in [PRD §5.4](docs/PRD.md).
 
+## Evaluation
+
+`eval/` runs a task suite with real agents (Claude through `claude -p`, GPT through `codex exec`) against MCP servers, each run on a fresh, seeded paperless-ngx, and scores each run by checking the library afterwards. It costs model tokens, so it isn't part of CI. Run it with `make eval`; see [eval/README.md](eval/README.md).
+
+On tool-definition cost alone, paperless-ngx-mcp v0.9.3's 131 tools take about 46k tokens of context, and this server's three about 840.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

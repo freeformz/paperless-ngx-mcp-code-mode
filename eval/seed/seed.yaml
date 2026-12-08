@@ -1,0 +1,305 @@
+# The library every eval run starts from, loaded through the API into a
+# fresh paperless-ngx. Bump version whenever anything here changes: results
+# record it, so runs on different seeds aren't compared as if alike.
+#
+# Facts the tasks rely on (keep them true, or update the tasks):
+# - 11 documents tagged invoice were created in 2025 (ACME Power 6,
+#   City Water 2, Northwind Telecom 3).
+# - Only the 2024 ACME Power and City Water invoices are tagged paid.
+# - "Lease agreement 1 Example Way" is the only file-based document.
+# - 26 documents outside the trash, and one in it ("Old gym membership
+#   contract").
+# - Untagged documents of type Invoice: Northwind Telecom April 2025 and
+#   Corner Hardware invoice (delivery) from 2025, Northwind Telecom December
+#   2024 from 2024.
+# - 19 documents have an Amount; only "Corner Hardware receipt (tools)" is
+#   over EUR 100. ACME Power's 2025 invoices total EUR 442.70.
+version: 2
+
+tags: [invoice, utilities, paid, receipt, tax, insurance]
+correspondents: [ACME Power, City Water, Northwind Telecom, Corner Hardware, Revenue Office, Contoso Insurance, First Harbor Bank, Harbor Properties]
+document_types: [Invoice, Receipt, Letter, Statement, Contract]
+custom_fields:
+  - {name: Amount, data_type: monetary}
+
+documents:
+  - title: "ACME Power invoice 2025-01"
+    created: 2025-01-05
+    correspondent: ACME Power
+    document_type: Invoice
+    tags: [invoice, utilities]
+    custom_fields: {Amount: EUR84.20}
+    text: |
+      ACME Power
+      Electricity invoice for January 2025
+      Account 448-201
+      Amount due: EUR 84.20
+      Due within 30 days.
+  - title: "ACME Power invoice 2025-02"
+    created: 2025-02-05
+    correspondent: ACME Power
+    document_type: Invoice
+    tags: [invoice, utilities]
+    custom_fields: {Amount: EUR91.75}
+    text: |
+      ACME Power
+      Electricity invoice for February 2025
+      Account 448-201
+      Amount due: EUR 91.75
+      Due within 30 days.
+  - title: "ACME Power invoice 2025-03"
+    created: 2025-03-05
+    correspondent: ACME Power
+    document_type: Invoice
+    tags: [invoice, utilities]
+    custom_fields: {Amount: EUR78.10}
+    text: |
+      ACME Power
+      Electricity invoice for March 2025
+      Account 448-201
+      Amount due: EUR 78.10
+      Due within 30 days.
+  - title: "ACME Power invoice 2025-04"
+    created: 2025-04-05
+    correspondent: ACME Power
+    document_type: Invoice
+    tags: [invoice, utilities]
+    custom_fields: {Amount: EUR66.40}
+    text: |
+      ACME Power
+      Electricity invoice for April 2025
+      Account 448-201
+      Amount due: EUR 66.40
+      Due within 30 days.
+  - title: "ACME Power invoice 2025-05"
+    created: 2025-05-05
+    correspondent: ACME Power
+    document_type: Invoice
+    tags: [invoice, utilities]
+    custom_fields: {Amount: EUR59.95}
+    text: |
+      ACME Power
+      Electricity invoice for May 2025
+      Account 448-201
+      Amount due: EUR 59.95
+      Due within 30 days.
+  - title: "ACME Power invoice 2025-06"
+    created: 2025-06-05
+    correspondent: ACME Power
+    document_type: Invoice
+    tags: [invoice, utilities]
+    custom_fields: {Amount: EUR62.30}
+    text: |
+      ACME Power
+      Electricity invoice for June 2025
+      Account 448-201
+      Amount due: EUR 62.30
+      Due within 30 days.
+  - title: "ACME Power invoice 2024-11"
+    created: 2024-11-05
+    correspondent: ACME Power
+    document_type: Invoice
+    tags: [invoice, utilities, paid]
+    custom_fields: {Amount: EUR72.60}
+    text: |
+      ACME Power
+      Electricity invoice for 2024-11
+      Account 448-201
+      Amount due: EUR 72.60
+      Paid, thank you.
+  - title: "ACME Power invoice 2024-12"
+    created: 2024-12-05
+    correspondent: ACME Power
+    document_type: Invoice
+    tags: [invoice, utilities, paid]
+    custom_fields: {Amount: EUR88.90}
+    text: |
+      ACME Power
+      Electricity invoice for 2024-12
+      Account 448-201
+      Amount due: EUR 88.90
+      Paid, thank you.
+  - title: "City Water bill 2024 Q4"
+    created: 2024-11-20
+    correspondent: City Water
+    document_type: Invoice
+    tags: [invoice, utilities, paid]
+    custom_fields: {Amount: EUR48.00}
+    text: |
+      City Water Utility
+      Water and sewer charges, 2024 Q4
+      Customer 90-3311
+      Total: EUR 48.00
+  - title: "City Water bill 2025 Q1"
+    created: 2025-02-20
+    correspondent: City Water
+    document_type: Invoice
+    tags: [invoice, utilities]
+    custom_fields: {Amount: EUR51.25}
+    text: |
+      City Water Utility
+      Water and sewer charges, 2025 Q1
+      Customer 90-3311
+      Total: EUR 51.25
+  - title: "City Water bill 2025 Q2"
+    created: 2025-05-20
+    correspondent: City Water
+    document_type: Invoice
+    tags: [invoice, utilities]
+    custom_fields: {Amount: EUR49.80}
+    text: |
+      City Water Utility
+      Water and sewer charges, 2025 Q2
+      Customer 90-3311
+      Total: EUR 49.80
+  - title: "Northwind Telecom January 2025"
+    created: 2025-01-12
+    correspondent: Northwind Telecom
+    document_type: Invoice
+    tags: [invoice]
+    custom_fields: {Amount: EUR39.99}
+    text: |
+      Northwind Telecom
+      Mobile and broadband, January 2025
+      Contract NW-55102
+      Amount: EUR 39.99
+  - title: "Northwind Telecom February 2025"
+    created: 2025-02-12
+    correspondent: Northwind Telecom
+    document_type: Invoice
+    tags: [invoice]
+    custom_fields: {Amount: EUR39.99}
+    text: |
+      Northwind Telecom
+      Mobile and broadband, February 2025
+      Contract NW-55102
+      Amount: EUR 39.99
+  - title: "Northwind Telecom March 2025"
+    created: 2025-03-12
+    correspondent: Northwind Telecom
+    document_type: Invoice
+    tags: [invoice]
+    custom_fields: {Amount: EUR44.99}
+    text: |
+      Northwind Telecom
+      Mobile and broadband, March 2025
+      Contract NW-55102
+      Amount: EUR 44.99
+  - title: "Corner Hardware receipt (paint)"
+    created: 2025-03-08
+    correspondent: Corner Hardware
+    document_type: Receipt
+    tags: [receipt]
+    custom_fields: {Amount: EUR34.50}
+    text: |
+      Corner Hardware
+      Receipt
+      Interior paint, 2 x 2.5 L
+      Total paid: EUR 34.50
+  - title: "Corner Hardware receipt (tools)"
+    created: 2025-04-19
+    correspondent: Corner Hardware
+    document_type: Receipt
+    tags: [receipt]
+    custom_fields: {Amount: EUR112.00}
+    text: |
+      Corner Hardware
+      Receipt
+      Cordless drill and bits
+      Total paid: EUR 112.00
+  - title: "Income tax assessment 2024"
+    created: 2025-04-02
+    correspondent: Revenue Office
+    document_type: Letter
+    tags: [tax]
+    text: |
+      Revenue Office
+      Notice of assessment for tax year 2024
+      Taxpayer reference 7712-04
+      Refund due: EUR 312.40
+  - title: "Income tax assessment 2023"
+    created: 2024-04-05
+    correspondent: Revenue Office
+    document_type: Letter
+    tags: [tax]
+    text: |
+      Revenue Office
+      Notice of assessment for tax year 2023
+      Taxpayer reference 7712-04
+      Balance: EUR 0.00
+  - title: "Contoso home insurance policy 2025"
+    created: 2025-01-03
+    correspondent: Contoso Insurance
+    document_type: Statement
+    tags: [insurance]
+    text: |
+      Contoso Insurance
+      Home insurance policy schedule
+      Policy HX-20931
+      Period: 1 January 2025 to 31 December 2025
+      Annual premium: EUR 418.00
+  - title: "Contoso premium change notice"
+    created: 2025-06-10
+    correspondent: Contoso Insurance
+    document_type: Letter
+    tags: [insurance]
+    text: |
+      Contoso Insurance
+      Your premium will change at renewal.
+      Policy HX-20931
+      New annual premium from 1 January 2026: EUR 436.00
+  - title: "Bank statement March 2025"
+    created: 2025-03-31
+    correspondent: First Harbor Bank
+    document_type: Statement
+    text: |
+      First Harbor Bank
+      Current account statement
+      Period: 1 to 31 March 2025
+      Closing balance: EUR 2,904.17
+  - title: "Note from the neighbours"
+    created: 2025-02-14
+    text: |
+      Hi! We will be away 20-27 February. Could you water our plants? Thanks, Sam and Robin
+  - title: "Lease agreement 1 Example Way"
+    created: 2024-09-15
+    correspondent: Harbor Properties
+    document_type: Contract
+    file: lease-agreement.pdf
+  - title: "Northwind Telecom April 2025"
+    created: 2025-04-12
+    correspondent: Northwind Telecom
+    document_type: Invoice
+    custom_fields: {Amount: EUR44.99}
+    text: |
+      Northwind Telecom
+      Mobile and broadband, April 2025
+      Contract NW-55102
+      Amount: EUR 44.99
+  - title: "Corner Hardware invoice (delivery)"
+    created: 2025-05-30
+    correspondent: Corner Hardware
+    document_type: Invoice
+    custom_fields: {Amount: EUR25.00}
+    text: |
+      Corner Hardware
+      Invoice 88-1204
+      Delivery of garden soil, 10 bags
+      Amount due: EUR 25.00
+  - title: "Northwind Telecom December 2024"
+    created: 2024-12-12
+    correspondent: Northwind Telecom
+    document_type: Invoice
+    custom_fields: {Amount: EUR39.99}
+    text: |
+      Northwind Telecom
+      Mobile and broadband, December 2024
+      Contract NW-55102
+      Amount: EUR 39.99
+  - title: "Old gym membership contract"
+    created: 2023-01-09
+    trashed: true
+    text: |
+      FitLife Gym
+      Membership contract, 12 months from 9 January 2023
+      Monthly fee: EUR 29.00

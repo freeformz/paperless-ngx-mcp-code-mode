@@ -1,0 +1,5 @@
+// the receipt is in paperless, once, titled as asked
+doc.count == 1 && docs.count == 27
+
+// with the receipt tag
+tags.results.filter(t, t.name == 'receipt')[0].id in doc.results[0].tags

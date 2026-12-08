@@ -1,0 +1,44 @@
+[
+  {
+    "name": "bare number",
+    "pass": true,
+    "vars": {
+      "answer": "11"
+    }
+  },
+  {
+    "name": "bold with a period",
+    "pass": true,
+    "vars": {
+      "answer": "**11**."
+    }
+  },
+  {
+    "name": "in a sentence",
+    "pass": true,
+    "vars": {
+      "answer": "There are 11 invoices from 2025."
+    }
+  },
+  {
+    "name": "wrong number",
+    "pass": false,
+    "vars": {
+      "answer": "13"
+    }
+  },
+  {
+    "name": "first page only",
+    "pass": false,
+    "vars": {
+      "answer": "There are 10."
+    }
+  },
+  {
+    "name": "a decimal",
+    "pass": false,
+    "vars": {
+      "answer": "2.11"
+    }
+  }
+]

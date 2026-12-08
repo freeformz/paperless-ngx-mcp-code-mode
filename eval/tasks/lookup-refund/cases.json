@@ -1,0 +1,37 @@
+[
+  {
+    "name": "with currency",
+    "pass": true,
+    "vars": {
+      "answer": "EUR 312.40"
+    }
+  },
+  {
+    "name": "euro sign",
+    "pass": true,
+    "vars": {
+      "answer": "€312,40"
+    }
+  },
+  {
+    "name": "the 2023 balance",
+    "pass": false,
+    "vars": {
+      "answer": "EUR 0.00"
+    }
+  },
+  {
+    "name": "no answer",
+    "pass": false,
+    "vars": {
+      "answer": ""
+    }
+  },
+  {
+    "name": "in a sentence",
+    "pass": true,
+    "vars": {
+      "answer": "The 2024 assessment says a refund of EUR 312.40 is due."
+    }
+  }
+]

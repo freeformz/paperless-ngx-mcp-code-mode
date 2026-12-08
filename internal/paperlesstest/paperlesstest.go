@@ -14,10 +14,16 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net"
 	"net/http"
+	"net/textproto"
+	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -39,6 +45,9 @@ const (
 	adminUser  = "admin"
 	// Startup is about 10s once the image is pulled; the pull is the slow part.
 	startupTimeout = 5 * time.Minute
+	// A text document takes a second or two to consume; a PDF goes
+	// through OCR and can take much longer.
+	consumeTimeout = 3 * time.Minute
 )
 
 // Instance is a running paperless-ngx.
@@ -47,6 +56,8 @@ type Instance struct {
 	URL string
 	// Token is an API token for a superuser.
 	Token string
+
+	cleanup []func(context.Context) error
 }
 
 // Start runs a fresh paperless-ngx for the test and returns it once it
@@ -57,21 +68,39 @@ func Start(t *testing.T) *Instance {
 		t.Skip("paperlesstest: -short skips tests that start a paperless-ngx container")
 	}
 	testcontainers.SkipIfProviderIsNotHealthy(t)
-	ctx := t.Context()
-
-	nw, err := network.New(ctx)
-	testcontainers.CleanupNetwork(t, nw)
+	in, err := Run(t.Context())
+	if in != nil {
+		t.Cleanup(func() { in.Close(context.Background()) })
+	}
 	if err != nil {
-		t.Fatalf("paperlesstest: creating network: %v", err)
+		t.Fatalf("paperlesstest: %v", err)
+	}
+	return in
+}
+
+// Run starts a fresh paperless-ngx and returns it once it serves its API,
+// for callers that aren't tests, such as the eval harness. Close removes
+// its containers; on error, the returned Instance (if not nil) still needs
+// closing.
+func Run(ctx context.Context) (*Instance, error) {
+	in := &Instance{}
+	nw, err := network.New(ctx)
+	if nw != nil {
+		in.cleanup = append(in.cleanup, func(ctx context.Context) error { return nw.Remove(ctx) })
+	}
+	if err != nil {
+		return in, fmt.Errorf("creating network: %w", err)
 	}
 
 	redis, err := testcontainers.Run(ctx, redisImage,
 		network.WithNetwork([]string{"redis"}, nw),
 		testcontainers.WithWaitStrategy(wait.ForLog("Ready to accept connections")),
 	)
-	testcontainers.CleanupContainer(t, redis)
+	if redis != nil {
+		in.cleanup = append(in.cleanup, func(ctx context.Context) error { return redis.Terminate(ctx) })
+	}
 	if err != nil {
-		t.Fatalf("paperlesstest: starting redis: %v", err)
+		return in, fmt.Errorf("starting redis: %w", err)
 	}
 
 	password := rand.Text()
@@ -92,20 +121,30 @@ func Start(t *testing.T) *Instance {
 			wait.ForLog("Listening at:").WithStartupTimeout(startupTimeout),
 		),
 	)
-	testcontainers.CleanupContainer(t, ctr)
+	if ctr != nil {
+		in.cleanup = append(in.cleanup, func(ctx context.Context) error { return ctr.Terminate(ctx) })
+	}
 	if err != nil {
-		t.Fatalf("paperlesstest: starting %s: %v", Image, err)
+		return in, fmt.Errorf("starting %s: %w", Image, err)
 	}
 
-	base, err := endpoint(ctx, ctr)
-	if err != nil {
-		t.Fatalf("paperlesstest: %v", err)
+	if in.URL, err = endpoint(ctx, ctr); err != nil {
+		return in, err
 	}
-	token, err := fetchToken(ctx, base, adminUser, password)
-	if err != nil {
-		t.Fatalf("paperlesstest: %v", err)
+	if in.Token, err = fetchToken(ctx, in.URL, adminUser, password); err != nil {
+		return in, err
 	}
-	return &Instance{URL: base, Token: token}
+	return in, nil
+}
+
+// Close removes the instance's containers and network, newest first.
+func (i *Instance) Close(ctx context.Context) error {
+	var errs []error
+	for _, c := range slices.Backward(i.cleanup) {
+		errs = append(errs, c(ctx))
+	}
+	i.cleanup = nil
+	return errors.Join(errs...)
 }
 
 // endpoint returns the base URL of the first of paperless's addresses that
@@ -169,43 +208,129 @@ func (i *Instance) NewRequest(ctx context.Context, method, path string, body io.
 // has consumed it.
 func (i *Instance) UploadText(t *testing.T, name, text string) {
 	t.Helper()
-	var body bytes.Buffer
-	fmt.Fprintf(&body, "--b\r\nContent-Disposition: form-data; name=\"document\"; filename=%q\r\n"+
-		"Content-Type: text/plain\r\n\r\n%s\r\n--b--\r\n", name, text)
-	req, err := i.NewRequest(t.Context(), http.MethodPost, "/api/documents/post_document/", &body)
-	if err != nil {
+	if _, err := i.Upload(t.Context(), name, "text/plain", []byte(text), nil); err != nil {
 		t.Fatal(err)
 	}
-	req.Header.Set("Content-Type", "multipart/form-data; boundary=b")
-	if status, out := send(t, req); status != http.StatusOK {
-		t.Fatalf("upload: %d %s", status, out)
-	}
-	deadline := time.Now().Add(2 * time.Minute)
-	for time.Now().Before(deadline) {
-		req, err := i.NewRequest(t.Context(), http.MethodGet, "/api/documents/?fields=id", nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, out := send(t, req); !strings.Contains(out, `"count":0`) {
-			return
-		}
-		time.Sleep(time.Second)
-	}
-	t.Fatal("paperless didn't consume the upload in time")
 }
 
-func send(t *testing.T, req *http.Request) (int, string) {
-	t.Helper()
+// Upload posts a file to post_document, with extra form fields (such as
+// title, created, tags), waits until paperless has consumed it, and returns
+// the new document's id.
+func (i *Instance) Upload(ctx context.Context, name, contentType string, data []byte, fields map[string][]string) (int, error) {
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	for k, vs := range fields {
+		for _, v := range vs {
+			if err := mw.WriteField(k, v); err != nil {
+				return 0, err
+			}
+		}
+	}
+	h := textproto.MIMEHeader{}
+	h.Set("Content-Disposition", fmt.Sprintf("form-data; name=\"document\"; filename=%q", name))
+	h.Set("Content-Type", contentType)
+	part, err := mw.CreatePart(h)
+	if err != nil {
+		return 0, err
+	}
+	if _, err := part.Write(data); err != nil {
+		return 0, err
+	}
+	if err := mw.Close(); err != nil {
+		return 0, err
+	}
+	req, err := i.NewRequest(ctx, http.MethodPost, "/api/documents/post_document/", &body)
+	if err != nil {
+		return 0, err
+	}
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	status, out, err := do(req)
+	if err != nil {
+		return 0, fmt.Errorf("upload %s: %w", name, err)
+	}
+	if status != http.StatusOK {
+		return 0, fmt.Errorf("upload %s: %d %s", name, status, out)
+	}
+	var taskID string
+	if err := json.Unmarshal(out, &taskID); err != nil {
+		return 0, fmt.Errorf("upload %s: task id: %w (%s)", name, err, out)
+	}
+	return i.WaitTask(ctx, taskID)
+}
+
+// WaitTask polls a consumption task until it ends and returns the document
+// it created. A failed task is an error carrying paperless's result.
+func (i *Instance) WaitTask(ctx context.Context, taskID string) (int, error) {
+	deadline := time.Now().Add(consumeTimeout)
+	for time.Now().Before(deadline) {
+		req, err := i.NewRequest(ctx, http.MethodGet, "/api/tasks/?task_id="+url.QueryEscape(taskID), nil)
+		if err != nil {
+			return 0, err
+		}
+		status, out, err := do(req)
+		if err != nil {
+			return 0, err
+		}
+		if status != http.StatusOK {
+			return 0, fmt.Errorf("task %s: %d %s", taskID, status, out)
+		}
+		type task struct {
+			Status             string `json:"status"`
+			Result             string `json:"result"`
+			RelatedDocument    any    `json:"related_document"`
+			RelatedDocumentIDs []int  `json:"related_document_ids"`
+		}
+		// The list is a plain array in older releases and paginated in
+		// 3.5.1.
+		var tasks []task
+		if err := json.Unmarshal(out, &tasks); err != nil {
+			var page struct {
+				Results []task `json:"results"`
+			}
+			if err := json.Unmarshal(out, &page); err != nil {
+				return 0, fmt.Errorf("task %s: %w", taskID, err)
+			}
+			tasks = page.Results
+		}
+		if len(tasks) == 1 {
+			// 3.5.1 reports status in lower case and the document in
+			// related_document_ids; older releases used SUCCESS and
+			// related_document.
+			switch strings.ToUpper(tasks[0].Status) {
+			case "SUCCESS":
+				if len(tasks[0].RelatedDocumentIDs) > 0 {
+					return tasks[0].RelatedDocumentIDs[0], nil
+				}
+				switch v := tasks[0].RelatedDocument.(type) {
+				case float64:
+					return int(v), nil
+				case string:
+					if n, err := strconv.Atoi(v); err == nil {
+						return n, nil
+					}
+				}
+				return 0, fmt.Errorf("task %s succeeded without a document: %s", taskID, tasks[0].Result)
+			case "FAILURE", "REVOKED":
+				return 0, fmt.Errorf("task %s failed: %s", taskID, tasks[0].Result)
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return 0, ctx.Err()
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+	return 0, fmt.Errorf("task %s: paperless didn't consume the upload in time", taskID)
+}
+
+func do(req *http.Request) (int, []byte, error) {
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		t.Fatal(err)
+		return 0, nil, err
 	}
 	defer resp.Body.Close()
 	out, err := io.ReadAll(resp.Body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return resp.StatusCode, string(out)
+	return resp.StatusCode, out, err
 }
 
 // fetchToken exchanges a username and password for an API token.

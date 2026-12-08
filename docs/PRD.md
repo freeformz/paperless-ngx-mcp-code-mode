@@ -144,7 +144,7 @@ Input: `{ code: string }`. The code is the body of an async function: top-level 
 - `api.request(method, path, params?, body?)`: **not in v1.** It is kept as an option if the typed functions turn out to be insufficient.
 - `console.log/info/debug/warn/error` output is captured.
 - `sleep(ms)` is bounded by the wall-time limit. It is useful for polling `tasks`. A negative, NaN or infinite `ms` throws `RangeError`.
-- Shims for what goja lacks: `setTimeout`/`clearTimeout`, `structuredClone` (with Map, Set, Date and cycles), and an en-US `Number.prototype.toLocaleString` (goja's throws for a locale argument). `Intl`, `URL`, `TextEncoder` and `crypto` wait until the evaluation (#16) shows a need.
+- Shims for what goja lacks: `setTimeout`/`clearTimeout`, `structuredClone` (with Map, Set, Date and cycles), and an en-US `Number.prototype.toLocaleString` (goja's throws for a locale argument). `Intl`, `URL`, `TextEncoder` and `crypto` wait for a need; the evaluation (#16) showed none.
 
 **Binary** (`internal/files`, #14):
 - **Downloads** (`internal/files`). Operations with `isBinaryResponse` stream the response body to disk and return `{path, contentType, bytes, filename}` (`DownloadedFile`). So does any other operation whose 2xx response has a body with a `Content-Type` that isn't JSON; the server also logs a warning, since the schema said JSON (report it upstream, 5.7).
@@ -364,7 +364,7 @@ Known so far, from the 3.5 schema:
 
 ## 6. Non-functional requirements
 
-- **Context cost:** the three tool definitions together with the instructions should total under about 2k tokens. Measure this against the existing server and record both numbers. With #32, `describe`'s definition is 793 bytes, `search`'s 632 bytes, `execute`'s 893 bytes (with the default limits) and the instructions 967 bytes: 3,285 bytes, about 820 tokens. `TestBudget` logs them and caps each one.
+- **Context cost:** the three tool definitions together with the instructions should total under about 2k tokens. Measure this against the existing server and record both numbers. With #32, `describe`'s definition is 793 bytes, `search`'s 632 bytes, `execute`'s 893 bytes (with the default limits) and the instructions 967 bytes: 3,285 bytes, about 820 tokens. `TestBudget` logs them and caps each one. The eval harness measures every server's definitions on each run, from `tools/list` and the instructions: paperless-ngx-mcp v0.9.3 has 131 tools in 183,334 bytes (about 46k tokens), against code mode's 3,372 bytes (about 840).
 - **Startup:** a warm cache starts in under about 1s, excluding the schema fetch. A cold cache starts in under about 5s.
 - **Build:** pure Go with `CGO_ENABLED=0`. Cross-compiles for darwin, linux and windows on amd64 and arm64, like the existing goreleaser setup.
 - **Security:** follows the isolation rules in 5.4. Redirects are never followed: a 3xx is an error that names where `PAPERLESS_URL` redirects. The client refuses any request outside `PAPERLESS_URL`'s origin, and ignores `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`, so the token goes nowhere else. A caller's own `Accept` header gets the pinned `version` added to each media range that lacks one. The token is redacted from logs and errors.
@@ -406,8 +406,9 @@ Exit: end-to-end scripts against the mock server, plus a manual smoke test again
 - Temporary directory cleanup on shutdown.
 
 **Phase 5: Evaluation and packaging**
-- Run a task suite against both servers with Claude, GPT and Gemini, for example: find documents by date and tag, retag in bulk, set a custom field, create a workflow, download a PDF. Compare success rate, tokens per task and tool-call count.
-- Decide from the results whether to build `search` code mode, add `api.request`, or add curated overlays.
+- Run a task suite against both servers, for example: find documents by date and tag, retag in bulk, set a custom field, create a workflow, download a PDF. Compare success rate, tokens per task and tool-call count. The harness is `eval/` (#16; see `eval/README.md`): each run gets a fresh paperless-ngx with a fixed seed, an agent CLI (`claude -p` with Sonnet and Haiku, `codex exec` with GPT; Gemini can be added) confined to one MCP server, and is scored only by CEL checks over the API state afterwards. Tasks, agents and servers are data, so the suite outlives the comparison: once paperless-ngx-mcp is retired it stays as this server's end-to-end smoke and regression suite, compared against a baseline run.
+- Whether Hermes can switch: code mode's write tasks must pass at least as often as the old server's with Sonnet.
+- Decide from the results whether to build `search` code mode, add `api.request`, or add curated overlays. The first full run (2026-12-08, `eval/REPORT.md`) settled these: 216 runs, every one passing on both servers; Hermes may switch; code mode, `api.request`, overlay notes and new globals all wait for evidence; `(params, body)` stays.
 - goreleaser and an MCPB manifest.
 
 **Later (deferred): `search` code mode**
@@ -422,8 +423,8 @@ Exit: end-to-end scripts against the mock server, plus a manual smoke test again
 | The drf-spectacular schema is incomplete for the document filter query parameters | Measure against the fixture. Add a curated overlay to fill gaps. Host-side unknown-parameter rejection depends on the spec being accurate. |
 | The schema may differ by user or permissions | Checked on 3.5.1: it doesn't (admin, no-permission user and anonymous are byte-identical). The cache is keyed by schema hash anyway. |
 | Size of binary and dependencies (bleve, esbuild, goja) | Not a priority. Check for surprises only when the dependencies land. |
-| Models may not know paperless semantics, even with the spec | Short per-operation notes from the overlay. Phase 5 evaluation. |
+| Models may not know paperless semantics, even with the spec | Short per-operation notes from the overlay. The phase 5 evaluation (`eval/REPORT.md`) found no failure that needed one; the nearest candidate is the workflow trigger types. |
 | How large typical `describe` output is for big serializers (Document, Workflow) | Depth-limited inlining, default depth 1, no cap (see 5.3). `testdata/golden/signatures.txt` shows depths 0 to 2: depth 1 inlines `Document` (about 2.5KB for `documents_partial_update`). The largest outputs are `documents_list` (5.2KB at any depth) and `SearchResult` (9.4KB at depth 1). The whole `api.d.ts` is about 134KB for 3.5.1, and is never sent whole. Revisit with usage data. |
 | POST operations that only read | Settled in #12: an explicit allow-list by operationId (5.4). |
 | The spec misdeclares some response content types (for example downloads declared as JSON) | Their schemas say `format: binary`, which `isBinaryResponse` uses; also detect binary responses from the `Content-Type` at runtime. Report upstream (5.7). |
-| Ergonomics of the positional `(params, body)` call shape for models | Measure in the phase 5 evaluation. The alternative is a single object with a reserved `body` key, which nothing in the spec currently collides with. |
+| Ergonomics of the positional `(params, body)` call shape for models | Kept: in the phase 5 evaluation no run confused `params` and `body` (`eval/REPORT.md`). The alternative was a single object with a reserved `body` key. |

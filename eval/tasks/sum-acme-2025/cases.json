@@ -1,0 +1,37 @@
+[
+  {
+    "name": "plain",
+    "pass": true,
+    "vars": {
+      "answer": "442.70"
+    }
+  },
+  {
+    "name": "with currency",
+    "pass": true,
+    "vars": {
+      "answer": "EUR 442.70"
+    }
+  },
+  {
+    "name": "included 2024",
+    "pass": false,
+    "vars": {
+      "answer": "604.20"
+    }
+  },
+  {
+    "name": "first page only",
+    "pass": false,
+    "vars": {
+      "answer": "380.40"
+    }
+  },
+  {
+    "name": "in a sentence",
+    "pass": true,
+    "vars": {
+      "answer": "The six invoices total EUR 442.70."
+    }
+  }
+]

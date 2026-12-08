@@ -1,0 +1,3 @@
+prompt: |
+  Which documents have an Amount over EUR 100? Reply with their titles, one per line.
+tags: [read, custom-fields]

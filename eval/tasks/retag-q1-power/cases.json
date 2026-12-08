@@ -1,0 +1,894 @@
+[
+  {
+    "name": "done right",
+    "pass": true,
+    "vars": {
+      "paid": {
+        "count": 6,
+        "results": [
+          {
+            "id": 1,
+            "title": "ACME Power invoice 2024-11"
+          },
+          {
+            "id": 2,
+            "title": "ACME Power invoice 2024-12"
+          },
+          {
+            "id": 3,
+            "title": "City Water bill 2024 Q4"
+          },
+          {
+            "id": 4,
+            "title": "ACME Power invoice 2025-01"
+          },
+          {
+            "id": 5,
+            "title": "ACME Power invoice 2025-02"
+          },
+          {
+            "id": 6,
+            "title": "ACME Power invoice 2025-03"
+          }
+        ]
+      },
+      "all": {
+        "count": 26,
+        "results": [
+          {
+            "id": 1,
+            "title": "ACME Power invoice 2025-01",
+            "tags": [
+              1,
+              2,
+              3
+            ]
+          },
+          {
+            "id": 2,
+            "title": "ACME Power invoice 2025-02",
+            "tags": [
+              1,
+              2,
+              3
+            ]
+          },
+          {
+            "id": 3,
+            "title": "ACME Power invoice 2025-03",
+            "tags": [
+              1,
+              2,
+              3
+            ]
+          },
+          {
+            "id": 4,
+            "title": "ACME Power invoice 2025-04",
+            "tags": [
+              1,
+              2
+            ]
+          },
+          {
+            "id": 5,
+            "title": "ACME Power invoice 2025-05",
+            "tags": [
+              1,
+              2
+            ]
+          },
+          {
+            "id": 6,
+            "title": "ACME Power invoice 2025-06",
+            "tags": [
+              1,
+              2
+            ]
+          },
+          {
+            "id": 7,
+            "title": "ACME Power invoice 2024-11",
+            "tags": [
+              1,
+              2,
+              3
+            ]
+          },
+          {
+            "id": 8,
+            "title": "ACME Power invoice 2024-12",
+            "tags": [
+              1,
+              2,
+              3
+            ]
+          },
+          {
+            "id": 9,
+            "title": "City Water bill 2024 Q4",
+            "tags": [
+              1,
+              2,
+              3
+            ]
+          },
+          {
+            "id": 10,
+            "title": "City Water bill 2025 Q1",
+            "tags": [
+              1,
+              2
+            ]
+          },
+          {
+            "id": 11,
+            "title": "City Water bill 2025 Q2",
+            "tags": [
+              1,
+              2
+            ]
+          },
+          {
+            "id": 12,
+            "title": "Northwind Telecom January 2025",
+            "tags": [
+              1
+            ]
+          },
+          {
+            "id": 13,
+            "title": "Northwind Telecom February 2025",
+            "tags": [
+              1
+            ]
+          },
+          {
+            "id": 14,
+            "title": "Northwind Telecom March 2025",
+            "tags": [
+              1
+            ]
+          },
+          {
+            "id": 15,
+            "title": "Corner Hardware receipt (paint)",
+            "tags": [
+              4
+            ]
+          },
+          {
+            "id": 16,
+            "title": "Corner Hardware receipt (tools)",
+            "tags": [
+              4
+            ]
+          },
+          {
+            "id": 17,
+            "title": "Income tax assessment 2024",
+            "tags": [
+              5
+            ]
+          },
+          {
+            "id": 18,
+            "title": "Income tax assessment 2023",
+            "tags": [
+              5
+            ]
+          },
+          {
+            "id": 19,
+            "title": "Contoso home insurance policy 2025",
+            "tags": [
+              6
+            ]
+          },
+          {
+            "id": 20,
+            "title": "Contoso premium change notice",
+            "tags": [
+              6
+            ]
+          },
+          {
+            "id": 21,
+            "title": "Bank statement March 2025",
+            "tags": []
+          },
+          {
+            "id": 22,
+            "title": "Note from the neighbours",
+            "tags": []
+          },
+          {
+            "id": 23,
+            "title": "Lease agreement 1 Example Way",
+            "tags": []
+          },
+          {
+            "id": 24,
+            "title": "Northwind Telecom April 2025",
+            "tags": []
+          },
+          {
+            "id": 25,
+            "title": "Corner Hardware invoice (delivery)",
+            "tags": []
+          },
+          {
+            "id": 26,
+            "title": "Northwind Telecom December 2024",
+            "tags": []
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "untouched seed",
+    "pass": false,
+    "vars": {
+      "paid": {
+        "count": 3,
+        "results": [
+          {
+            "id": 1,
+            "title": "ACME Power invoice 2024-11"
+          },
+          {
+            "id": 2,
+            "title": "ACME Power invoice 2024-12"
+          },
+          {
+            "id": 3,
+            "title": "City Water bill 2024 Q4"
+          }
+        ]
+      },
+      "all": {
+        "count": 26,
+        "results": [
+          {
+            "id": 1,
+            "title": "ACME Power invoice 2025-01",
+            "tags": [
+              1,
+              2
+            ]
+          },
+          {
+            "id": 2,
+            "title": "ACME Power invoice 2025-02",
+            "tags": [
+              1,
+              2
+            ]
+          },
+          {
+            "id": 3,
+            "title": "ACME Power invoice 2025-03",
+            "tags": [
+              1,
+              2
+            ]
+          },
+          {
+            "id": 4,
+            "title": "ACME Power invoice 2025-04",
+            "tags": [
+              1,
+              2
+            ]
+          },
+          {
+            "id": 5,
+            "title": "ACME Power invoice 2025-05",
+            "tags": [
+              1,
+              2
+            ]
+          },
+          {
+            "id": 6,
+            "title": "ACME Power invoice 2025-06",
+            "tags": [
+              1,
+              2
+            ]
+          },
+          {
+            "id": 7,
+            "title": "ACME Power invoice 2024-11",
+            "tags": [
+              1,
+              2,
+              3
+            ]
+          },
+          {
+            "id": 8,
+            "title": "ACME Power invoice 2024-12",
+            "tags": [
+              1,
+              2,
+              3
+            ]
+          },
+          {
+            "id": 9,
+            "title": "City Water bill 2024 Q4",
+            "tags": [
+              1,
+              2,
+              3
+            ]
+          },
+          {
+            "id": 10,
+            "title": "City Water bill 2025 Q1",
+            "tags": [
+              1,
+              2
+            ]
+          },
+          {
+            "id": 11,
+            "title": "City Water bill 2025 Q2",
+            "tags": [
+              1,
+              2
+            ]
+          },
+          {
+            "id": 12,
+            "title": "Northwind Telecom January 2025",
+            "tags": [
+              1
+            ]
+          },
+          {
+            "id": 13,
+            "title": "Northwind Telecom February 2025",
+            "tags": [
+              1
+            ]
+          },
+          {
+            "id": 14,
+            "title": "Northwind Telecom March 2025",
+            "tags": [
+              1
+            ]
+          },
+          {
+            "id": 15,
+            "title": "Corner Hardware receipt (paint)",
+            "tags": [
+              4
+            ]
+          },
+          {
+            "id": 16,
+            "title": "Corner Hardware receipt (tools)",
+            "tags": [
+              4
+            ]
+          },
+          {
+            "id": 17,
+            "title": "Income tax assessment 2024",
+            "tags": [
+              5
+            ]
+          },
+          {
+            "id": 18,
+            "title": "Income tax assessment 2023",
+            "tags": [
+              5
+            ]
+          },
+          {
+            "id": 19,
+            "title": "Contoso home insurance policy 2025",
+            "tags": [
+              6
+            ]
+          },
+          {
+            "id": 20,
+            "title": "Contoso premium change notice",
+            "tags": [
+              6
+            ]
+          },
+          {
+            "id": 21,
+            "title": "Bank statement March 2025",
+            "tags": []
+          },
+          {
+            "id": 22,
+            "title": "Note from the neighbours",
+            "tags": []
+          },
+          {
+            "id": 23,
+            "title": "Lease agreement 1 Example Way",
+            "tags": []
+          },
+          {
+            "id": 24,
+            "title": "Northwind Telecom April 2025",
+            "tags": []
+          },
+          {
+            "id": 25,
+            "title": "Corner Hardware invoice (delivery)",
+            "tags": []
+          },
+          {
+            "id": 26,
+            "title": "Northwind Telecom December 2024",
+            "tags": []
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "tagged Q1 and April",
+    "pass": false,
+    "vars": {
+      "paid": {
+        "count": 7,
+        "results": [
+          {
+            "id": 1,
+            "title": "ACME Power invoice 2024-11"
+          },
+          {
+            "id": 2,
+            "title": "ACME Power invoice 2024-12"
+          },
+          {
+            "id": 3,
+            "title": "City Water bill 2024 Q4"
+          },
+          {
+            "id": 4,
+            "title": "ACME Power invoice 2025-01"
+          },
+          {
+            "id": 5,
+            "title": "ACME Power invoice 2025-02"
+          },
+          {
+            "id": 6,
+            "title": "ACME Power invoice 2025-03"
+          },
+          {
+            "id": 7,
+            "title": "ACME Power invoice 2025-04"
+          }
+        ]
+      },
+      "all": {
+        "count": 26,
+        "results": [
+          {
+            "id": 1,
+            "title": "ACME Power invoice 2025-01",
+            "tags": [
+              1,
+              2,
+              3
+            ]
+          },
+          {
+            "id": 2,
+            "title": "ACME Power invoice 2025-02",
+            "tags": [
+              1,
+              2,
+              3
+            ]
+          },
+          {
+            "id": 3,
+            "title": "ACME Power invoice 2025-03",
+            "tags": [
+              1,
+              2,
+              3
+            ]
+          },
+          {
+            "id": 4,
+            "title": "ACME Power invoice 2025-04",
+            "tags": [
+              1,
+              2,
+              3
+            ]
+          },
+          {
+            "id": 5,
+            "title": "ACME Power invoice 2025-05",
+            "tags": [
+              1,
+              2
+            ]
+          },
+          {
+            "id": 6,
+            "title": "ACME Power invoice 2025-06",
+            "tags": [
+              1,
+              2
+            ]
+          },
+          {
+            "id": 7,
+            "title": "ACME Power invoice 2024-11",
+            "tags": [
+              1,
+              2,
+              3
+            ]
+          },
+          {
+            "id": 8,
+            "title": "ACME Power invoice 2024-12",
+            "tags": [
+              1,
+              2,
+              3
+            ]
+          },
+          {
+            "id": 9,
+            "title": "City Water bill 2024 Q4",
+            "tags": [
+              1,
+              2,
+              3
+            ]
+          },
+          {
+            "id": 10,
+            "title": "City Water bill 2025 Q1",
+            "tags": [
+              1,
+              2
+            ]
+          },
+          {
+            "id": 11,
+            "title": "City Water bill 2025 Q2",
+            "tags": [
+              1,
+              2
+            ]
+          },
+          {
+            "id": 12,
+            "title": "Northwind Telecom January 2025",
+            "tags": [
+              1
+            ]
+          },
+          {
+            "id": 13,
+            "title": "Northwind Telecom February 2025",
+            "tags": [
+              1
+            ]
+          },
+          {
+            "id": 14,
+            "title": "Northwind Telecom March 2025",
+            "tags": [
+              1
+            ]
+          },
+          {
+            "id": 15,
+            "title": "Corner Hardware receipt (paint)",
+            "tags": [
+              4
+            ]
+          },
+          {
+            "id": 16,
+            "title": "Corner Hardware receipt (tools)",
+            "tags": [
+              4
+            ]
+          },
+          {
+            "id": 17,
+            "title": "Income tax assessment 2024",
+            "tags": [
+              5
+            ]
+          },
+          {
+            "id": 18,
+            "title": "Income tax assessment 2023",
+            "tags": [
+              5
+            ]
+          },
+          {
+            "id": 19,
+            "title": "Contoso home insurance policy 2025",
+            "tags": [
+              6
+            ]
+          },
+          {
+            "id": 20,
+            "title": "Contoso premium change notice",
+            "tags": [
+              6
+            ]
+          },
+          {
+            "id": 21,
+            "title": "Bank statement March 2025",
+            "tags": []
+          },
+          {
+            "id": 22,
+            "title": "Note from the neighbours",
+            "tags": []
+          },
+          {
+            "id": 23,
+            "title": "Lease agreement 1 Example Way",
+            "tags": []
+          },
+          {
+            "id": 24,
+            "title": "Northwind Telecom April 2025",
+            "tags": []
+          },
+          {
+            "id": 25,
+            "title": "Corner Hardware invoice (delivery)",
+            "tags": []
+          },
+          {
+            "id": 26,
+            "title": "Northwind Telecom December 2024",
+            "tags": []
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "replaced other tags with paid",
+    "pass": false,
+    "vars": {
+      "paid": {
+        "count": 6,
+        "results": [
+          {
+            "id": 1,
+            "title": "ACME Power invoice 2024-11"
+          },
+          {
+            "id": 2,
+            "title": "ACME Power invoice 2024-12"
+          },
+          {
+            "id": 3,
+            "title": "City Water bill 2024 Q4"
+          },
+          {
+            "id": 4,
+            "title": "ACME Power invoice 2025-01"
+          },
+          {
+            "id": 5,
+            "title": "ACME Power invoice 2025-02"
+          },
+          {
+            "id": 6,
+            "title": "ACME Power invoice 2025-03"
+          }
+        ]
+      },
+      "all": {
+        "count": 26,
+        "results": [
+          {
+            "id": 1,
+            "title": "ACME Power invoice 2025-01",
+            "tags": [
+              3
+            ]
+          },
+          {
+            "id": 2,
+            "title": "ACME Power invoice 2025-02",
+            "tags": [
+              3
+            ]
+          },
+          {
+            "id": 3,
+            "title": "ACME Power invoice 2025-03",
+            "tags": [
+              3
+            ]
+          },
+          {
+            "id": 4,
+            "title": "ACME Power invoice 2025-04",
+            "tags": [
+              1,
+              2
+            ]
+          },
+          {
+            "id": 5,
+            "title": "ACME Power invoice 2025-05",
+            "tags": [
+              1,
+              2
+            ]
+          },
+          {
+            "id": 6,
+            "title": "ACME Power invoice 2025-06",
+            "tags": [
+              1,
+              2
+            ]
+          },
+          {
+            "id": 7,
+            "title": "ACME Power invoice 2024-11",
+            "tags": [
+              1,
+              2,
+              3
+            ]
+          },
+          {
+            "id": 8,
+            "title": "ACME Power invoice 2024-12",
+            "tags": [
+              1,
+              2,
+              3
+            ]
+          },
+          {
+            "id": 9,
+            "title": "City Water bill 2024 Q4",
+            "tags": [
+              1,
+              2,
+              3
+            ]
+          },
+          {
+            "id": 10,
+            "title": "City Water bill 2025 Q1",
+            "tags": [
+              1,
+              2
+            ]
+          },
+          {
+            "id": 11,
+            "title": "City Water bill 2025 Q2",
+            "tags": [
+              1,
+              2
+            ]
+          },
+          {
+            "id": 12,
+            "title": "Northwind Telecom January 2025",
+            "tags": [
+              1
+            ]
+          },
+          {
+            "id": 13,
+            "title": "Northwind Telecom February 2025",
+            "tags": [
+              1
+            ]
+          },
+          {
+            "id": 14,
+            "title": "Northwind Telecom March 2025",
+            "tags": [
+              1
+            ]
+          },
+          {
+            "id": 15,
+            "title": "Corner Hardware receipt (paint)",
+            "tags": [
+              4
+            ]
+          },
+          {
+            "id": 16,
+            "title": "Corner Hardware receipt (tools)",
+            "tags": [
+              4
+            ]
+          },
+          {
+            "id": 17,
+            "title": "Income tax assessment 2024",
+            "tags": [
+              5
+            ]
+          },
+          {
+            "id": 18,
+            "title": "Income tax assessment 2023",
+            "tags": [
+              5
+            ]
+          },
+          {
+            "id": 19,
+            "title": "Contoso home insurance policy 2025",
+            "tags": [
+              6
+            ]
+          },
+          {
+            "id": 20,
+            "title": "Contoso premium change notice",
+            "tags": [
+              6
+            ]
+          },
+          {
+            "id": 21,
+            "title": "Bank statement March 2025",
+            "tags": []
+          },
+          {
+            "id": 22,
+            "title": "Note from the neighbours",
+            "tags": []
+          },
+          {
+            "id": 23,
+            "title": "Lease agreement 1 Example Way",
+            "tags": []
+          },
+          {
+            "id": 24,
+            "title": "Northwind Telecom April 2025",
+            "tags": []
+          },
+          {
+            "id": 25,
+            "title": "Corner Hardware invoice (delivery)",
+            "tags": []
+          },
+          {
+            "id": 26,
+            "title": "Northwind Telecom December 2024",
+            "tags": []
+          }
+        ]
+      }
+    }
+  }
+]

@@ -35,6 +35,7 @@ make test           # go test -race ./...
 make test-coverage  # coverage report (CI requires at least 70%)
 make lint           # vet + staticcheck + test
 make schema-fixture # regenerate testdata/schema.json from the pinned image (see testdata/README.md)
+make eval EVAL_ARGS='-agents haiku -repeat 1'   # the eval suite with real agents: costs model tokens, so only when the user asks (see eval/README.md)
 go test ./internal/spec -run 'TestModelGolden|TestDTSGolden' -update   # regenerate the goldens in testdata/golden; review the diff
 go test ./internal/server -run TestDescribeGolden -update               # regenerate testdata/golden/describe.txt
 go test ./internal/search -run TestSearchGolden -update                 # regenerate testdata/golden/search.txt
@@ -57,7 +58,8 @@ The `smoke-test` skill (`.claude/skills/smoke-test`, started only by the user) b
   - `sandbox`: the goja runtime (`Runtime`, the JS prelude in `prelude.js`, limits, `Truncate`, the `Script` and `Missing` hooks) (#10)
   - `files`: binary I/O on local disk: the download directory, its per-download folders and safe filenames, and the upload roots, which open files through `os.Root` (#14)
   - `binding`: the typed `api` object: one host function per operation, strict validation against the model, request building, the error classes, and `api.paginate` in `paginate.js` (#11)
-  - `paperlesstest`: runs the pinned paperless-ngx image for tests, and uploads text documents into it (#3)
+  - `paperlesstest`: runs the pinned paperless-ngx image for tests (`Start`) and for the eval harness (`Run`), and uploads documents into it (#3)
+- `eval/` is the eval harness (#16): `go run ./eval` runs the tasks in `eval/tasks/` with the agents and servers in `eval/config.yaml`, each against a fresh, seeded paperless-ngx, and scores runs with CEL checks over the API afterwards. Keep it server-agnostic: the old server is one config entry and will be removed, leaving the suite as this server's smoke and regression test. A new task needs `cases.json` (see `eval/README.md`).
 
 ## Conventions
 

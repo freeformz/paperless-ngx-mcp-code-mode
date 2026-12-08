@@ -1,0 +1,7 @@
+prompt: |
+  Find the documents of type Invoice created in 2025 that have no tags, and tag each of them "invoice".
+tags: [write, multi-step]
+writes: true
+queries:
+  invoices: /api/documents/?tags__name__iexact=invoice&page_size=100&fields=id,title
+  all: /api/documents/?page_size=100&fields=id,tags

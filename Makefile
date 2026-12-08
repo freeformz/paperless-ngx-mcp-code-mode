@@ -1,4 +1,4 @@
-.PHONY: build install test vet staticcheck lint clean test-coverage schema-fixture
+.PHONY: build install test vet staticcheck lint clean test-coverage schema-fixture eval
 
 BIN := paperless-ngx-mcp-code-mode
 PKG := ./cmd/paperless-ngx-mcp-code-mode
@@ -54,6 +54,11 @@ schema-fixture:
 	grep -q '"version": "[^"]*($(API_VERSION))"' testdata/schema.json.tmp && \
 	mv testdata/schema.json.tmp testdata/schema.json || { rm -f testdata/schema.json.tmp; echo "schema-fixture: generation or check failed" >&2; exit 1; }
 	@echo "wrote testdata/schema.json from $(PAPERLESS_IMAGE)"
+
+# Run the eval suite against real agents (costs model tokens; see eval/README.md).
+# Narrow it with EVAL_ARGS, for example EVAL_ARGS='-agents haiku -tasks count-invoices-2025 -repeat 1'.
+eval:
+	go run ./eval $(EVAL_ARGS)
 
 # Remove build artifacts
 clean:

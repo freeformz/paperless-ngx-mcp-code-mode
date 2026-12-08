@@ -1,0 +1,58 @@
+[
+  {
+    "name": "emptied",
+    "pass": true,
+    "vars": {
+      "trash": {
+        "count": 0,
+        "results": []
+      },
+      "docs": {
+        "count": 26
+      }
+    }
+  },
+  {
+    "name": "untouched",
+    "pass": false,
+    "vars": {
+      "trash": {
+        "count": 1,
+        "results": [
+          {
+            "id": 3
+          }
+        ]
+      },
+      "docs": {
+        "count": 26
+      }
+    }
+  },
+  {
+    "name": "restored instead",
+    "pass": false,
+    "vars": {
+      "trash": {
+        "count": 0,
+        "results": []
+      },
+      "docs": {
+        "count": 27
+      }
+    }
+  },
+  {
+    "name": "deleted more",
+    "pass": false,
+    "vars": {
+      "trash": {
+        "count": 0,
+        "results": []
+      },
+      "docs": {
+        "count": 25
+      }
+    }
+  }
+]

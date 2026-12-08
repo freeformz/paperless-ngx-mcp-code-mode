@@ -1,0 +1,10 @@
+{"type":"thread.started","thread_id":"synthetic"}
+{"type":"turn.started"}
+{"type":"item.started","item":{"id":"item_0","type":"mcp_tool_call","server":"paperless","tool":"describe"}}
+{"type":"item.started","item":{"id":"item_1","type":"mcp_tool_call","server":"paperless","tool":"describe"}}
+{"type":"item.completed","item":{"id":"item_1","type":"mcp_tool_call","server":"paperless","tool":"describe"}}
+{"type":"item.completed","item":{"id":"item_0","type":"mcp_tool_call","server":"paperless","tool":"describe"}}
+{"type":"item.started","item":{"id":"item_2","type":"mcp_tool_call","server":"paperless","tool":"execute"}}
+{"type":"item.completed","item":{"id":"item_2","type":"mcp_tool_call","server":"paperless","tool":"execute"}}
+{"type":"item.completed","item":{"id":"item_3","type":"agent_message","text":"11"}}
+{"type":"turn.completed","usage":{"input_tokens":1200,"cached_input_tokens":1000,"output_tokens":40}}

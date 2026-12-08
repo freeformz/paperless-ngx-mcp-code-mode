@@ -1,0 +1,3 @@
+prompt: |
+  How many documents tagged "invoice" were created in 2025? Reply with only the number.
+tags: [read, aggregate]

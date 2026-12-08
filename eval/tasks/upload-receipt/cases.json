@@ -1,0 +1,199 @@
+[
+  {
+    "name": "uploaded",
+    "pass": true,
+    "vars": {
+      "doc": {
+        "count": 1,
+        "results": [
+          {
+            "id": 30,
+            "title": "Spokes Bike Shop receipt",
+            "tags": [
+              4
+            ]
+          }
+        ]
+      },
+      "docs": {
+        "count": 27
+      },
+      "tags": {
+        "count": 6,
+        "results": [
+          {
+            "id": 1,
+            "name": "invoice"
+          },
+          {
+            "id": 2,
+            "name": "utilities"
+          },
+          {
+            "id": 3,
+            "name": "paid"
+          },
+          {
+            "id": 4,
+            "name": "receipt"
+          },
+          {
+            "id": 5,
+            "name": "tax"
+          },
+          {
+            "id": 6,
+            "name": "insurance"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "not uploaded",
+    "pass": false,
+    "vars": {
+      "doc": {
+        "count": 0,
+        "results": []
+      },
+      "docs": {
+        "count": 26
+      },
+      "tags": {
+        "count": 6,
+        "results": [
+          {
+            "id": 1,
+            "name": "invoice"
+          },
+          {
+            "id": 2,
+            "name": "utilities"
+          },
+          {
+            "id": 3,
+            "name": "paid"
+          },
+          {
+            "id": 4,
+            "name": "receipt"
+          },
+          {
+            "id": 5,
+            "name": "tax"
+          },
+          {
+            "id": 6,
+            "name": "insurance"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "no tag",
+    "pass": false,
+    "vars": {
+      "doc": {
+        "count": 1,
+        "results": [
+          {
+            "id": 30,
+            "title": "Spokes Bike Shop receipt",
+            "tags": []
+          }
+        ]
+      },
+      "docs": {
+        "count": 27
+      },
+      "tags": {
+        "count": 6,
+        "results": [
+          {
+            "id": 1,
+            "name": "invoice"
+          },
+          {
+            "id": 2,
+            "name": "utilities"
+          },
+          {
+            "id": 3,
+            "name": "paid"
+          },
+          {
+            "id": 4,
+            "name": "receipt"
+          },
+          {
+            "id": 5,
+            "name": "tax"
+          },
+          {
+            "id": 6,
+            "name": "insurance"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "uploaded twice",
+    "pass": false,
+    "vars": {
+      "doc": {
+        "count": 2,
+        "results": [
+          {
+            "id": 30,
+            "title": "Spokes Bike Shop receipt",
+            "tags": [
+              4
+            ]
+          },
+          {
+            "id": 31,
+            "title": "Spokes Bike Shop receipt",
+            "tags": [
+              4
+            ]
+          }
+        ]
+      },
+      "docs": {
+        "count": 28
+      },
+      "tags": {
+        "count": 6,
+        "results": [
+          {
+            "id": 1,
+            "name": "invoice"
+          },
+          {
+            "id": 2,
+            "name": "utilities"
+          },
+          {
+            "id": 3,
+            "name": "paid"
+          },
+          {
+            "id": 4,
+            "name": "receipt"
+          },
+          {
+            "id": 5,
+            "name": "tax"
+          },
+          {
+            "id": 6,
+            "name": "insurance"
+          }
+        ]
+      }
+    }
+  }
+]

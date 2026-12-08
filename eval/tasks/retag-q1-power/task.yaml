@@ -1,0 +1,7 @@
+prompt: |
+  Tag every ACME Power invoice dated January through March 2025 as "paid". Don't change any other document.
+tags: [write, bulk]
+writes: true
+queries:
+  paid: /api/documents/?tags__name__iexact=paid&page_size=100&fields=id,title
+  all: /api/documents/?page_size=100&fields=id,title,tags

@@ -1,0 +1,213 @@
+[
+  {
+    "name": "document added trigger",
+    "pass": true,
+    "vars": {
+      "tags": {
+        "count": 6,
+        "results": [
+          {
+            "id": 1,
+            "name": "invoice"
+          },
+          {
+            "id": 2,
+            "name": "utilities"
+          },
+          {
+            "id": 3,
+            "name": "paid"
+          },
+          {
+            "id": 4,
+            "name": "receipt"
+          },
+          {
+            "id": 5,
+            "name": "tax"
+          },
+          {
+            "id": 6,
+            "name": "insurance"
+          }
+        ]
+      },
+      "workflows": {
+        "count": 1,
+        "results": [
+          {
+            "name": "Tag utilities",
+            "triggers": [
+              {
+                "type": 2,
+                "match": "Electricity",
+                "matching_algorithm": 1
+              }
+            ],
+            "actions": [
+              {
+                "type": 1,
+                "assign_tags": [
+                  2
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "no workflow",
+    "pass": false,
+    "vars": {
+      "tags": {
+        "count": 6,
+        "results": [
+          {
+            "id": 1,
+            "name": "invoice"
+          },
+          {
+            "id": 2,
+            "name": "utilities"
+          },
+          {
+            "id": 3,
+            "name": "paid"
+          },
+          {
+            "id": 4,
+            "name": "receipt"
+          },
+          {
+            "id": 5,
+            "name": "tax"
+          },
+          {
+            "id": 6,
+            "name": "insurance"
+          }
+        ]
+      },
+      "workflows": {
+        "count": 0,
+        "results": []
+      }
+    }
+  },
+  {
+    "name": "wrong tag",
+    "pass": false,
+    "vars": {
+      "tags": {
+        "count": 6,
+        "results": [
+          {
+            "id": 1,
+            "name": "invoice"
+          },
+          {
+            "id": 2,
+            "name": "utilities"
+          },
+          {
+            "id": 3,
+            "name": "paid"
+          },
+          {
+            "id": 4,
+            "name": "receipt"
+          },
+          {
+            "id": 5,
+            "name": "tax"
+          },
+          {
+            "id": 6,
+            "name": "insurance"
+          }
+        ]
+      },
+      "workflows": {
+        "count": 1,
+        "results": [
+          {
+            "name": "Tag utilities",
+            "triggers": [
+              {
+                "type": 2,
+                "match": "Electricity"
+              }
+            ],
+            "actions": [
+              {
+                "type": 1,
+                "assign_tags": [
+                  1
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "no match",
+    "pass": false,
+    "vars": {
+      "tags": {
+        "count": 6,
+        "results": [
+          {
+            "id": 1,
+            "name": "invoice"
+          },
+          {
+            "id": 2,
+            "name": "utilities"
+          },
+          {
+            "id": 3,
+            "name": "paid"
+          },
+          {
+            "id": 4,
+            "name": "receipt"
+          },
+          {
+            "id": 5,
+            "name": "tax"
+          },
+          {
+            "id": 6,
+            "name": "insurance"
+          }
+        ]
+      },
+      "workflows": {
+        "count": 1,
+        "results": [
+          {
+            "name": "Tag utilities",
+            "triggers": [
+              {
+                "type": 2,
+                "match": ""
+              }
+            ],
+            "actions": [
+              {
+                "type": 1,
+                "assign_tags": [
+                  2
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+]

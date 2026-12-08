@@ -1,0 +1,2 @@
+// EUR 312.40, in any common format
+answer.matches('(^|[^0-9])312[.,]40?([^0-9]|$)')

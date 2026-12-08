@@ -1,0 +1,8 @@
+prompt: |
+  Create a tag called "water" and add it to every bill from City Water.
+tags: [write, tags]
+writes: true
+queries:
+  water: /api/documents/?tags__name__iexact=water&page_size=100&fields=id,title
+  all: /api/documents/?page_size=100&fields=id,tags
+  tags: /api/tags/?page_size=100&fields=id,name

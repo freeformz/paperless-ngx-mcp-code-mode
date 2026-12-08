@@ -28,6 +28,7 @@ jobs:
               - 'Makefile'
               - '.mise.toml'
               - 'testdata/**'
+              - 'eval/**'
               - '.github/workflows/ci.yml'
 
       # Go and staticcheck versions come from .mise.toml; nothing else pins them.

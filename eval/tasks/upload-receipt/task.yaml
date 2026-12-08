@@ -1,0 +1,8 @@
+prompt: |
+  Upload {{.UploadDir}}/bike-shop-receipt.pdf to paperless with the title "Spokes Bike Shop receipt" and the tag "receipt".
+tags: [write, binary, upload]
+writes: true
+queries:
+  doc: /api/documents/?title__iexact=Spokes+Bike+Shop+receipt&fields=id,title,tags,original_file_name
+  docs: /api/documents/?fields=id
+  tags: /api/tags/?page_size=100&fields=id,name
