@@ -4630,7 +4630,10 @@ interface Api {
   token_create(params: {}, body: PaperlessAuthTokenRequest): Promise<PaperlessAuthToken>;
 
   /** POST /api/trash/ */
-  trash_create(params: {}, body: TrashRequest): Promise<void>;
+  trash_create(params: {}, body: TrashRequest): Promise<{
+    doc_ids: number[];
+    result: string;
+  }>;
 
   /** GET /api/trash/ */
   trash_list(params?: {
@@ -4638,7 +4641,7 @@ interface Api {
     page?: number;
     /** Number of results to return per page. */
     page_size?: number;
-  }): Promise<void>;
+  }): Promise<PaginatedDocumentList>;
 
   /** POST /api/ui_settings/ */
   ui_settings_create(params?: {}, body?: UiSettingsViewRequest): Promise<UiSettingsView>;
@@ -4828,6 +4831,7 @@ type PaginatedOperation =
   | "storage_paths_list"
   | "tags_list"
   | "tasks_list"
+  | "trash_list"
   | "users_list"
   | "workflow_actions_list"
   | "workflow_triggers_list"

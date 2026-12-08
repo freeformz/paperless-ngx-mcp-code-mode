@@ -33,6 +33,11 @@ var goldenHashes = map[int]map[string]string{
 		goldenOperations: "b191e6fd85b80f019a8a15bfe8bf2fc25638063146a264cde825a0b07d53ce76",
 		goldenDTS:        "4e4e9653e7ec5bb63d190ab95efde35418d39efdbeefbb0dc169ca41d37f49ee",
 	},
+	// 4 gives trash_list and trash_create their real responses (#45).
+	4: {
+		goldenOperations: "9480a704819355a21fae0f600143b3a0dcc67d6b269bbf3ff72068b6417b57f6",
+		goldenDTS:        "046c19b330ddf3bc197a81f845771019e2db0e398ce98fbc479233d4b5964af6",
+	},
 }
 
 func TestProcessorVersion(t *testing.T) {
