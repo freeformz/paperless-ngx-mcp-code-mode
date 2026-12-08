@@ -1,0 +1,35 @@
+[
+  {
+    "name": "downloaded the original",
+    "pass": true,
+    "vars": {
+      "downloads": [
+        {
+          "name": "x/lease.pdf",
+          "size": 1,
+          "sha256": "{{lease-agreement.pdf}}"
+        }
+      ]
+    }
+  },
+  {
+    "name": "nothing downloaded",
+    "pass": false,
+    "vars": {
+      "downloads": []
+    }
+  },
+  {
+    "name": "downloaded the archived version",
+    "pass": false,
+    "vars": {
+      "downloads": [
+        {
+          "name": "x/lease.pdf",
+          "size": 1,
+          "sha256": "0000"
+        }
+      ]
+    }
+  }
+]

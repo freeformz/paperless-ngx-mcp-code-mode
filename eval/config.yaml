@@ -1,0 +1,35 @@
+# Agents and servers for go run ./eval (make eval). Each task runs once per
+# (agent, server, repeat). Templates can use {{.Root}}, {{.BinDir}},
+# {{.SrcDir}}, {{.UploadDir}} and {{.DownloadDir}}; see eval/README.md.
+
+agents:
+  - name: sonnet
+    kind: claude
+    model: claude-sonnet-5-5
+  - name: haiku
+    kind: claude
+    model: claude-haiku-5-5
+  # codex's default model, from your ChatGPT login. Set model: to pin one.
+  - name: gpt
+    kind: codex
+
+servers:
+  - name: code-mode
+    build: [go, build, -o, "{{.BinDir}}/paperless-ngx-mcp-code-mode", ./cmd/paperless-ngx-mcp-code-mode]
+    command: ["{{.BinDir}}/paperless-ngx-mcp-code-mode", mcp]
+    env:
+      PAPERLESS_MCP_UPLOAD_DIRS: "{{.UploadDir}}"
+      PAPERLESS_MCP_DOWNLOAD_DIR: "{{.DownloadDir}}"
+    write_env:
+      PAPERLESS_MCP_POLICIES: NONE
+
+  # The one-tool-per-endpoint server this project is compared against. It has
+  # no read-only mode or upload roots. Remove this entry once it's retired;
+  # the suite doesn't depend on it.
+  - name: classic
+    repo: ../paperless-ngx-mcp
+    ref: v0.9.3
+    build: [go, build, -o, "{{.BinDir}}/paperless-ngx-mcp", .]
+    command: ["{{.BinDir}}/paperless-ngx-mcp", mcp]
+    env:
+      PAPERLESS_MCP_DOWNLOAD_DIR: "{{.DownloadDir}}"

@@ -364,7 +364,7 @@ Known so far, from the 3.5 schema:
 
 ## 6. Non-functional requirements
 
-- **Context cost:** the three tool definitions together with the instructions should total under about 2k tokens. Measure this against the existing server and record both numbers. With #32, `describe`'s definition is 793 bytes, `search`'s 632 bytes, `execute`'s 893 bytes (with the default limits) and the instructions 967 bytes: 3,285 bytes, about 820 tokens. `TestBudget` logs them and caps each one.
+- **Context cost:** the three tool definitions together with the instructions should total under about 2k tokens. Measure this against the existing server and record both numbers. With #32, `describe`'s definition is 793 bytes, `search`'s 632 bytes, `execute`'s 893 bytes (with the default limits) and the instructions 967 bytes: 3,285 bytes, about 820 tokens. `TestBudget` logs them and caps each one. The eval harness measures every server's definitions on each run, from `tools/list` and the instructions: paperless-ngx-mcp v0.9.3 has 131 tools in 183,334 bytes (about 46k tokens), against code mode's 3,372 bytes (about 840).
 - **Startup:** a warm cache starts in under about 1s, excluding the schema fetch. A cold cache starts in under about 5s.
 - **Build:** pure Go with `CGO_ENABLED=0`. Cross-compiles for darwin, linux and windows on amd64 and arm64, like the existing goreleaser setup.
 - **Security:** follows the isolation rules in 5.4. Redirects are never followed: a 3xx is an error that names where `PAPERLESS_URL` redirects. The client refuses any request outside `PAPERLESS_URL`'s origin, and ignores `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`, so the token goes nowhere else. A caller's own `Accept` header gets the pinned `version` added to each media range that lacks one. The token is redacted from logs and errors.
@@ -406,7 +406,8 @@ Exit: end-to-end scripts against the mock server, plus a manual smoke test again
 - Temporary directory cleanup on shutdown.
 
 **Phase 5: Evaluation and packaging**
-- Run a task suite against both servers with Claude, GPT and Gemini, for example: find documents by date and tag, retag in bulk, set a custom field, create a workflow, download a PDF. Compare success rate, tokens per task and tool-call count.
+- Run a task suite against both servers, for example: find documents by date and tag, retag in bulk, set a custom field, create a workflow, download a PDF. Compare success rate, tokens per task and tool-call count. The harness is `eval/` (#16; see `eval/README.md`): each run gets a fresh paperless-ngx with a fixed seed, an agent CLI (`claude -p` with Sonnet and Haiku, `codex exec` with GPT; Gemini can be added) confined to one MCP server, and is scored only by CEL checks over the API state afterwards. Tasks, agents and servers are data, so the suite outlives the comparison: once paperless-ngx-mcp is retired it stays as this server's end-to-end smoke and regression suite, compared against a baseline run.
+- Whether Hermes can switch: code mode's write tasks must pass at least as often as the old server's with Sonnet.
 - Decide from the results whether to build `search` code mode, add `api.request`, or add curated overlays.
 - goreleaser and an MCPB manifest.
 

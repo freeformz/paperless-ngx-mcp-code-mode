@@ -1,0 +1,2 @@
+// the original PDF, byte for byte, is in the download directory
+downloads.exists(f, f.sha256 == files['lease-agreement.pdf'].sha256)

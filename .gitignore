@@ -21,3 +21,6 @@ coverage.out
 
 # Go
 vendor/
+
+# eval runs: raw transcripts and per-run results (eval/REPORT.md is the curated record)
+eval/results/

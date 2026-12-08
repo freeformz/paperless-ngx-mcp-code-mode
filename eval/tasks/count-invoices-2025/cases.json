@@ -1,0 +1,30 @@
+[
+  {
+    "name": "bare number",
+    "pass": true,
+    "vars": {
+      "answer": "11"
+    }
+  },
+  {
+    "name": "bold with a period",
+    "pass": true,
+    "vars": {
+      "answer": "**11**."
+    }
+  },
+  {
+    "name": "wrong number",
+    "pass": false,
+    "vars": {
+      "answer": "13"
+    }
+  },
+  {
+    "name": "a sentence",
+    "pass": false,
+    "vars": {
+      "answer": "There are 11 invoices, plus 2 more from 2024."
+    }
+  }
+]
