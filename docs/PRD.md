@@ -13,7 +13,7 @@ Build a **code mode** MCP server, after Cloudflare's [Code Mode](https://blog.cl
 
 | Tool | Purpose |
 |---|---|
-| `search` | Find API operations. It does fuzzy full-text search over the API docs, or runs JS against the spec for structural questions. |
+| `search` | Find API operations, with fuzzy full-text search over the API docs. (Running JS against the spec for structural questions is deferred; see code mode in 5.2.) |
 | `describe` | Gives full detail on one operation: its typed signature, parameters, and request/response shapes. |
 | `execute` | Runs JS/TS in a sandbox against a typed `api` object and returns the result. |
 
@@ -96,7 +96,7 @@ The schema doesn't depend on the requesting user: an admin, a user with no permi
 
 ### 5.2 `search` tool
 
-Input: `{ query?: string, code?: string, limit?: number }`. Exactly one of `query` or `code` is required.
+Input: `{ query: string, limit?: number }`. Code mode, below, is deferred; if it is built, the input gains `code`, and exactly one of `query` or `code` is required.
 
 - **Query mode** (#9, `internal/search`): a bleve index, built in memory at startup from the model rather than cached. With 3.5.1 it holds 372 documents and builds in about 20ms. A failure to build it fails startup.
   - **Operations** are indexed by: operationId, path segments, tags, parameter names, method verbs (GET as "get list retrieve", DELETE as "delete remove destroy", and so on), description, and, for the body and each 2xx response, the top-level field names (a paginated list unwrapped to its item type), the names of the components they are, and the string enum values of those fields and of the parameters, following one reference (so `bulk_edit` is found by `MethodEnum`'s `add_tag`). **Schemas** are indexed by name only, for `describe`'s suggestions.
@@ -105,8 +105,7 @@ Input: `{ query?: string, code?: string, limit?: number }`. Exactly one of `quer
   - Input: `{query, limit?}`. `limit` is 1 to 50, default 10. A query with no words, over 10 words or over 200 characters is an error; no hits is a normal result that suggests other words.
   - Output is plain text, one operation per line, best first: `operationId METHOD path — description`, the description's first line cut to about 100 characters (no operation in 3.5.1 has a summary), then `[write]`, `[blocked]` (some call policy refuses every call of it) and `[deprecated]` where they apply. There is no score.
   - `testdata/golden/search.txt` holds the top 5 of a set of typical queries, and the test asserts each finds its expected operation in the top 3 ("add tag" → `bulk_edit` in the top 5).
-  - Until code mode (#15), the input has no `code`.
-- **Code mode:** JS runs in a sandbox using the *search* binding profile:
+- **Code mode (deferred, #15 and #31):** to be built only if the evaluation (#16) shows agents need structural queries over the spec that query mode and `describe` can't answer. #31 decides between JS and CEL for it. As planned, JS runs in a sandbox using the *search* binding profile:
   - It gets a frozen, read-only `spec` global with the normalized model: `spec.operations` keyed by operationId, and `spec.schemas`.
   - It gets `fuzzy(q, limit?)`, backed by the bleve index.
   - It has no `api` object and no files.
@@ -406,14 +405,14 @@ Exit: end-to-end scripts against the mock server, plus a manual smoke test again
 - Multipart uploads read from allowed paths.
 - Temporary directory cleanup on shutdown.
 
-**Phase 5: `search` code mode**
-- The search binding profile, with the `spec` global and `fuzzy()`.
-- Documentation of the `spec` shape in the tool description.
-
-**Phase 6: Evaluation and packaging**
+**Phase 5: Evaluation and packaging**
 - Run a task suite against both servers with Claude, GPT and Gemini, for example: find documents by date and tag, retag in bulk, set a custom field, create a workflow, download a PDF. Compare success rate, tokens per task and tool-call count.
-- Decide from the results whether to keep code mode, add `api.request`, or add curated overlays.
+- Decide from the results whether to build `search` code mode, add `api.request`, or add curated overlays.
 - goreleaser and an MCPB manifest.
+
+**Later (deferred): `search` code mode**
+- #31: choose JS or CEL for it.
+- #15: the search binding profile, with the `spec` global and `fuzzy()`, and the `spec` shape documented in the tool description.
 
 ## 8. Risks and open questions
 
@@ -423,8 +422,8 @@ Exit: end-to-end scripts against the mock server, plus a manual smoke test again
 | The drf-spectacular schema is incomplete for the document filter query parameters | Measure against the fixture. Add a curated overlay to fill gaps. Host-side unknown-parameter rejection depends on the spec being accurate. |
 | The schema may differ by user or permissions | Checked on 3.5.1: it doesn't (admin, no-permission user and anonymous are byte-identical). The cache is keyed by schema hash anyway. |
 | Size of binary and dependencies (bleve, esbuild, goja) | Not a priority. Check for surprises only when the dependencies land. |
-| Models may not know paperless semantics, even with the spec | Short per-operation notes from the overlay. Phase 6 evaluation. |
+| Models may not know paperless semantics, even with the spec | Short per-operation notes from the overlay. Phase 5 evaluation. |
 | How large typical `describe` output is for big serializers (Document, Workflow) | Depth-limited inlining, default depth 1, no cap (see 5.3). `testdata/golden/signatures.txt` shows depths 0 to 2: depth 1 inlines `Document` (about 2.5KB for `documents_partial_update`). The largest outputs are `documents_list` (5.2KB at any depth) and `SearchResult` (9.4KB at depth 1). The whole `api.d.ts` is about 134KB for 3.5.1, and is never sent whole. Revisit with usage data. |
 | POST operations that only read | Settled in #12: an explicit allow-list by operationId (5.4). |
 | The spec misdeclares some response content types (for example downloads declared as JSON) | Their schemas say `format: binary`, which `isBinaryResponse` uses; also detect binary responses from the `Content-Type` at runtime. Report upstream (5.7). |
-| Ergonomics of the positional `(params, body)` call shape for models | Measure in the phase 6 evaluation. The alternative is a single object with a reserved `body` key, which nothing in the spec currently collides with. |
+| Ergonomics of the positional `(params, body)` call shape for models | Measure in the phase 5 evaluation. The alternative is a single object with a reserved `body` key, which nothing in the spec currently collides with. |

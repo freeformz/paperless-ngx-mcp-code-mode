@@ -8,7 +8,7 @@ This is a "code mode" [MCP](https://modelcontextprotocol.io) server for [Paperle
 
 | Tool | What it does |
 |---|---|
-| `search` | Fuzzy full-text search over the API operations (bleve). It can also run JS against the spec for structural questions. |
+| `search` | Fuzzy full-text search over the API operations (bleve). |
 | `describe` | The full detail of one operation: its TypeScript signature, parameters, and request and response shapes. |
 | `execute` | Runs JavaScript or TypeScript in a sandbox ([goja](https://github.com/dop251/goja)) against a typed `api` object, and returns the result. |
 
