@@ -73,7 +73,7 @@ The curated record of eval runs that informed a decision. Raw results stay in `e
 6. **No new sandbox globals.** No script used `Intl`, `URL`, `TextEncoder` or `crypto`.
 7. **Follow-ups**, each its own issue:
    - #45: work around the 3.5.1 `trash_list` schema (no response body), linking paperless-ngx#14916, so `api.paginate` and the typed result work.
-   - #46: whether the binding should accept a single value for an array query parameter (`tags__id__all: 1` → `[1]`), the most common validation error. Agents recovered in one retry each time, so it's a token cost, not a failure.
+   - #46: whether the binding should accept a single value for an array query parameter (`tags__id__all: 1` → `[1]`), the most common validation error. Declined: the binding stays strict, the error says what to fix, and agents recovered in one retry each time. Revisit if agents stop recovering.
 
 ### Harness changes this run led to
 
