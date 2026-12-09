@@ -1,0 +1,93 @@
+{
+  "manifest_version": "0.3",
+  "name": "paperless-ngx-mcp-code-mode",
+  "display_name": "Paperless-ngx (code mode)",
+  "version": "0.0.0",
+  "description": "Paperless-ngx's whole REST API through three tools: search the API, describe an operation, and execute JavaScript that calls it.",
+  "author": {
+    "name": "freeformz",
+    "url": "https://github.com/freeformz"
+  },
+  "user_config": {
+    "paperless_url": {
+      "type": "string",
+      "title": "Paperless-ngx URL",
+      "description": "Base URL of your Paperless-ngx instance, such as http://localhost:8000.",
+      "required": true
+    },
+    "paperless_token": {
+      "type": "string",
+      "title": "Paperless-ngx API token",
+      "description": "Generate one in Paperless-ngx under Settings > Administration > Auth Tokens.",
+      "required": true,
+      "sensitive": true
+    },
+    "policies": {
+      "type": "string",
+      "title": "Call policies",
+      "description": "Which API calls scripts may make. The default, read-only|op.onlyReads, blocks every write; NONE allows every call. See the README for custom CEL policies.",
+      "required": false,
+      "default": "read-only|op.onlyReads"
+    },
+    "download_dir": {
+      "type": "directory",
+      "title": "Download directory",
+      "description": "Optional. Where downloaded documents are saved. When unset, a temporary directory is used.",
+      "required": false,
+      "default": ""
+    },
+    "upload_dir": {
+      "type": "directory",
+      "title": "Upload directory",
+      "description": "Optional. The directory scripts may upload documents from. When unset, uploads are refused. More than one directory can be set with PAPERLESS_MCP_UPLOAD_DIRS outside a bundle.",
+      "required": false,
+      "default": ""
+    }
+  },
+  "server": {
+    "type": "binary",
+    "entry_point": "server/paperless-ngx-mcp-code-mode",
+    "mcp_config": {
+      "command": "${__dirname}/server/paperless-ngx-mcp-code-mode",
+      "args": [
+        "mcp"
+      ],
+      "env": {
+        "PAPERLESS_URL": "${user_config.paperless_url}",
+        "PAPERLESS_TOKEN": "${user_config.paperless_token}",
+        "PAPERLESS_MCP_POLICIES": "${user_config.policies}",
+        "PAPERLESS_MCP_DOWNLOAD_DIR": "${user_config.download_dir}",
+        "PAPERLESS_MCP_UPLOAD_DIRS": "${user_config.upload_dir}"
+      },
+      "platform_overrides": {
+        "win32": {
+          "command": "${__dirname}/server/paperless-ngx-mcp-code-mode.exe",
+          "args": [
+            "mcp"
+          ]
+        }
+      }
+    }
+  },
+  "tools": [
+    {
+      "name": "search",
+      "description": "Find Paperless-ngx API operations and schemas"
+    },
+    {
+      "name": "describe",
+      "description": "Show an operation's TypeScript signature"
+    },
+    {
+      "name": "execute",
+      "description": "Run JavaScript or TypeScript that calls the API"
+    }
+  ],
+  "compatibility": {
+    "platforms": [
+      "darwin",
+      "win32",
+      "linux"
+    ]
+  }
+}

@@ -25,6 +25,12 @@ return { tagged: ids.length };
 
 ## Install
 
+Each [release](https://github.com/freeformz/paperless-ngx-mcp-code-mode/releases) has:
+- binaries for macOS, Linux and Windows on amd64 and arm64;
+- an MCPB bundle per platform (`.mcpb`), which Claude Desktop installs directly. Its install dialog asks for the URL and token, and optionally the call policies (read-only by default), the download directory and one upload directory. The other settings, and more than one upload directory, need the environment variables below.
+
+Or build from source:
+
 ```sh
 go install github.com/freeformz/paperless-ngx-mcp-code-mode/cmd/paperless-ngx-mcp-code-mode@latest
 ```

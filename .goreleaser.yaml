@@ -1,0 +1,44 @@
+version: 2
+
+project_name: paperless-ngx-mcp-code-mode
+
+before:
+  hooks:
+    - go vet ./...
+    # The whole suite, including the tests that run paperless-ngx in Docker.
+    - go test -race ./...
+
+builds:
+  - id: paperless-ngx-mcp-code-mode
+    main: ./cmd/paperless-ngx-mcp-code-mode
+    binary: paperless-ngx-mcp-code-mode
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - darwin
+      - linux
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w -X main.version={{.Version}}
+
+archives:
+  - id: default
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  sort: asc
+
+release:
+  github:
+    owner: freeformz
+    name: paperless-ngx-mcp-code-mode
