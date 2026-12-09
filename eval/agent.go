@@ -63,12 +63,20 @@ type adapter interface {
 	event(line []byte, o *Outcome)
 }
 
+// preparer is an adapter that sets up files before its CLI runs. It
+// returns the CLI's whole environment and what to do once the CLI ends.
+type preparer interface {
+	prepare(r AgentRun) (env []string, cleanup func(), err error)
+}
+
 func adapterFor(kind string) (adapter, error) {
 	switch kind {
 	case "claude":
 		return &claudeAdapter{seen: map[string]bool{}}, nil
 	case "codex":
 		return &codexAdapter{}, nil
+	case "hermes":
+		return &hermesAdapter{}, nil
 	}
 	return nil, fmt.Errorf("no adapter for agent kind %q", kind)
 }
@@ -87,11 +95,20 @@ func runAgent(ctx context.Context, r AgentRun) Outcome {
 		o.Error = err.Error()
 		return o
 	}
+	env := agentEnv()
+	if p, ok := ad.(preparer); ok {
+		var cleanup func()
+		if env, cleanup, err = p.prepare(r); err != nil {
+			o.Error = err.Error()
+			return o
+		}
+		defer cleanup()
+	}
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Dir = r.WorkDir
-	cmd.Env = agentEnv()
+	cmd.Env = env
 	cmd.Stdin = nil // /dev/null: codex reads a prompt from stdin otherwise
 	cmd.WaitDelay = 5 * time.Second
 	var stderr strings.Builder

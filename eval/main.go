@@ -73,6 +73,9 @@ func run() error {
 	if err := cfg.selectNames(*agents, *servers); err != nil {
 		return err
 	}
+	if err := cfg.resolveProfiles(); err != nil {
+		return err
+	}
 	all, err := LoadTasks(*tasksDir)
 	if err != nil {
 		return err

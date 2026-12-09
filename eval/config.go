@@ -21,9 +21,16 @@ type Config struct {
 // Agent is one model behind one CLI.
 type Agent struct {
 	Name string `yaml:"name"`
-	// Kind picks the adapter: "claude" or "codex".
+	// Kind picks the adapter: "claude", "codex" or "hermes".
 	Kind  string `yaml:"kind"`
 	Model string `yaml:"model"`
+	// Provider is a hermes agent's inference provider, with Model.
+	Provider string `yaml:"provider"`
+	// Profile, for a hermes agent instead of Model and Provider, runs the
+	// model that Hermes profile is set to when the eval starts.
+	Profile string `yaml:"profile"`
+	// hermesModel is Profile's model section, read by resolveProfiles.
+	hermesModel map[string]any
 	// CLI is the program to run, if not the kind's name on PATH.
 	CLI string `yaml:"cli"`
 	// Args are added to the CLI's command line.
@@ -63,7 +70,7 @@ type Vars struct {
 	DownloadDir string
 }
 
-var agentKinds = []string{"claude", "codex"}
+var agentKinds = []string{"claude", "codex", "hermes"}
 
 func (a Agent) cli() string {
 	if a.CLI != "" {
@@ -102,6 +109,9 @@ func (c *Config) check() error {
 		if !slices.Contains(agentKinds, a.Kind) {
 			return fmt.Errorf("agent %s: kind %q is not one of %v", a.Name, a.Kind, agentKinds)
 		}
+		if err := a.checkHermes(); err != nil {
+			return fmt.Errorf("agent %s: %w", a.Name, err)
+		}
 	}
 	seen = map[string]bool{}
 	for _, s := range c.Servers {
@@ -125,6 +135,26 @@ func (c *Config) check() error {
 				return fmt.Errorf("server %s: %w", s.Name, err)
 			}
 		}
+	}
+	return nil
+}
+
+// checkHermes checks the fields only hermes agents have: a profile, or a
+// model with its provider.
+func (a Agent) checkHermes() error {
+	if a.Kind != "hermes" {
+		if a.Profile != "" || a.Provider != "" {
+			return fmt.Errorf("profile and provider are for hermes agents")
+		}
+		return nil
+	}
+	switch {
+	case a.Profile != "" && (a.Model != "" || a.Provider != ""):
+		return fmt.Errorf("a profile, or a model and provider, not both")
+	case a.Profile == "" && (a.Model == "" || a.Provider == ""):
+		return fmt.Errorf("needs a profile, or a model and provider")
+	case strings.ContainsAny(a.Profile, "/\\") || a.Profile == "." || a.Profile == "..":
+		return fmt.Errorf("profile %q is not a profile name", a.Profile)
 	}
 	return nil
 }
