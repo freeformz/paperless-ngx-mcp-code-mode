@@ -309,6 +309,19 @@ return out;
 		}
 	})
 
+	t.Run("empty optional settings", func(t *testing.T) {
+		// An MCPB bundle passes "" for every optional setting the user left
+		// blank. An empty policy list must mean the default, never none.
+		mp := startMCP(t, p, cache, "PAPERLESS_MCP_POLICIES=", "PAPERLESS_MCP_DOWNLOAD_DIR=", "PAPERLESS_MCP_UPLOAD_DIRS=")
+		mp.initialize()
+		text, isErr := mp.execute(`
+try { await api.tags_create({}, { name: "empty" }); } catch (e) { return e.refusals.map((r) => r.policy); }
+`)
+		if want := `{"result":["read-only"],"calls":1}`; isErr || text != want {
+			t.Errorf("execute = %s (isError %v), want %s", text, isErr, want)
+		}
+	})
+
 	t.Run("custom policies", func(t *testing.T) {
 		mp := startMCP(t, p, cache, "PAPERLESS_MCP_POLICIES=# tags only, and never a delete\n"+
 			"allow-tags|op.onlyReads || op.operationId == \"tags_create\"\n"+

@@ -68,7 +68,7 @@ The `smoke-test` skill (`.claude/skills/smoke-test`, started only by the user) b
 - No code except `main` panics. Return errors instead, including for "can't happen" cases. In tests, call `t.Fatal` before using a value a failed check left nil.
 - Keep the MCP tool descriptions and server instructions small; the token budgets are in the PRD (section 6). Context cost is the main reason this project exists.
 - esbuild strips TypeScript in the sandbox, and a test uses it to check that the generated `.d.ts` parses.
-- Release tooling (goreleaser, MCPB) follows `../paperless-ngx-mcp`.
+- Releases: pushing a `v*` tag runs `.github/workflows/release.yml`, which runs goreleaser (`.goreleaser.yaml`; its hooks run the whole test suite), then `scripts/mcpb.sh` to pack the MCPB bundles from `manifest.json`. A change to the config's environment variables may need `manifest.json`'s `user_config` updated too.
 
 ## Agent skills
 
