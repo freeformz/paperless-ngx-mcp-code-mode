@@ -4,7 +4,7 @@
 
 Stop a run with Ctrl-C (SIGINT) or SIGTERM: the containers of runs in progress are then removed. A SIGKILL leaves them behind, and with Ryuk off (as on socktainer) nothing reaps them.
 
-It costs model tokens, and it needs the agent CLIs logged in (`claude`, `codex`) and a Docker-compatible API (see `testdata/README.md`). CI never runs it. CI runs only the tests in this directory, which load the config, the seed and every task, and check every task's checks against its `cases.json`.
+It costs model tokens, and it needs the agent CLIs logged in (`claude`, `codex`; for `hermes`, the provider's API key in the environment, see below) and a Docker-compatible API (see `testdata/README.md`). CI never runs it. CI runs only the tests in this directory, which load the config, the seed and every task, and check every task's checks against its `cases.json`.
 
 ## A run
 
@@ -61,7 +61,8 @@ The seed is deterministic, so checks can name documents by title. If a task reli
 
 `config.yaml` lists both:
 
-- **Agents** have a `name`, a `kind` (`claude` or `codex`), an optional `model`, and extra `args`. Another CLI needs an adapter in `agent.go`: its command line, and a parser for its JSON events into the common metrics.
+- **Agents** have a `name`, a `kind` (`claude`, `codex` or `hermes`), an optional `model`, and extra `args`. Another CLI needs an adapter in `agent.go`: its command line, and a parser for its JSON events into the common metrics.
+- **Hermes** agents (`hermes.go`, #52) take either a `profile`, whose `model:` section is read from `~/.hermes` when the eval starts (so the eval follows whatever model that profile runs), or a `model` with its `provider`. Each run gets a throwaway `HERMES_HOME` whose only MCP server is the one under test, run with `-t mcp-paperless --ignore-rules`, so none of the user's profiles, memory, skills or SOUL.md are read or changed. That home doesn't see `~/.hermes/auth.json`, so the provider's key must be exported, such as `GOOGLE_API_KEY` for `gemini`. Each one-shot chat starts a gateway for its home; the run ends with `hermes gateway stop`, removes the launchd entry Hermes leaves behind, and deletes the home (several hundred MB). Run Hermes cells with `-parallel 1` on socktainer, where parallel starts can fail to create the container network.
 - **Servers** have a `name`, a `command` and `env`, plus `write_env` for tasks that write. An optional `build` runs once per eval run; with `repo` and `ref`, the ref is exported with `git archive` and built there, so a pinned release is compared rather than whatever is checked out. Templates can use `{{.Root}}`, `{{.BinDir}}`, `{{.SrcDir}}`, `{{.UploadDir}}` and `{{.DownloadDir}}`. The harness sets `PAPERLESS_URL` and `PAPERLESS_TOKEN`, and no other `PAPERLESS_` variable reaches the server.
 
 ## Seed

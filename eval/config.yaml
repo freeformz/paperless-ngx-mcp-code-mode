@@ -12,6 +12,16 @@ agents:
   # codex's default model, from your ChatGPT login. Set model: to pin one.
   - name: gpt
     kind: codex
+  # Hermes Agent with whatever model its default profile runs (#52). Needs
+  # the provider's API key in the environment, such as GOOGLE_API_KEY.
+  - name: hermes
+    kind: hermes
+    profile: default
+  # A pinned Hermes model, to compare with the profile's:
+  # - name: hermes-neon
+  #   kind: hermes
+  #   model: gemini-4-neon
+  #   provider: gemini
 
 servers:
   - name: code-mode

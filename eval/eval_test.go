@@ -39,6 +39,11 @@ func TestConfigErrors(t *testing.T) {
 		"bad template":    "agents: [{name: a, kind: claude}]\nservers: [{name: s, command: ['{{.Nope}}']}]",
 		"unknown field":   "agents: [{name: a, kind: claude, modle: x}]\nservers: [{name: s, command: [x]}]",
 		"bad name":        "agents: [{name: 'a b', kind: claude}]\nservers: [{name: s, command: [x]}]",
+		"hermes, nothing": "agents: [{name: a, kind: hermes}]\nservers: [{name: s, command: [x]}]",
+		"hermes, both":    "agents: [{name: a, kind: hermes, profile: default, model: m, provider: p}]\nservers: [{name: s, command: [x]}]",
+		"hermes, no prov": "agents: [{name: a, kind: hermes, model: m}]\nservers: [{name: s, command: [x]}]",
+		"hermes, path":    "agents: [{name: a, kind: hermes, profile: ../x}]\nservers: [{name: s, command: [x]}]",
+		"claude profile":  "agents: [{name: a, kind: claude, profile: default}]\nservers: [{name: s, command: [x]}]",
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "c.yaml")
@@ -226,6 +231,47 @@ func TestCodexEvents(t *testing.T) {
 	}
 }
 
+func TestHermesEvents(t *testing.T) {
+	o := replay(t, "testdata/hermes-stream.jsonl", &hermesAdapter{})
+	if o.Error != "" || o.Answer == "" || o.Metrics.ToolCalls == 0 || o.Metrics.OtherToolCalls != 0 || o.Metrics.InputTokens == 0 {
+		t.Errorf("outcome = %+v", o)
+	}
+	var bad Outcome
+	for _, line := range []string{
+		`{"type":"tool_use","name":"terminal","input":{"command":"ls"}}`,
+		`{"type":"tool_use","name":"tool_describe","input":{"names":["x"]}}`,
+		`{"type":"tool_use","name":"tool_call","input":{"name":"mcp__paperless__execute","arguments":{}}}`,
+		`{"type":"tool_use","name":"mcp__paperless__search","input":"not an object"}`,
+		`{"type":"result","exit_code":1,"text":"","error":"boom","tokens":{"input":10,"output":2,"cache_read":5,"cache_write":1}}`,
+	} {
+		(&hermesAdapter{}).event([]byte(line), &bad)
+	}
+	want := Metrics{InputTokens: 16, CachedInputTokens: 5, OutputTokens: 2, ToolCalls: 2, OtherToolCalls: 1, Turns: 5}
+	if bad.Metrics != want || bad.Error != "hermes: boom" {
+		t.Errorf("outcome = %+v, want metrics %+v", bad, want)
+	}
+}
+
+func TestHermesProfile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte("model:\n  default: m1\n  provider: p1\n  base_url: http://x\ntoolsets: [a]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m, err := readHermesModel(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m["default"] != "m1" || m["provider"] != "p1" || m["base_url"] != "http://x" || len(m) != 3 {
+		t.Errorf("model = %v", m)
+	}
+	if err := os.WriteFile(path, []byte("toolsets: [a]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readHermesModel(path); err == nil {
+		t.Error("read a config without a model")
+	}
+}
+
 func replay(t *testing.T, path string, ad adapter) Outcome {
 	t.Helper()
 	f, err := os.Open(path)
@@ -261,6 +307,16 @@ func TestCommands(t *testing.T) {
 	for _, want := range []string{"--tools  ", "--strict-mcp-config", "--allowedTools mcp__paperless", "--max-turns 7", "--model m", "--effort low", "--setting-sources  "} {
 		if !strings.Contains(line, want) {
 			t.Errorf("claude command lacks %q: %s", want, line)
+		}
+	}
+	argv, err = hermesAdapter{}.command(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line = strings.Join(argv, " ")
+	for _, want := range []string{"chat -q do it", "--format stream-json", "-t mcp-paperless", "--ignore-rules", "--source tool", "--max-turns 7"} {
+		if !strings.Contains(line, want) {
+			t.Errorf("hermes command lacks %q: %s", want, line)
 		}
 	}
 	argv, err = codexAdapter{}.command(r)

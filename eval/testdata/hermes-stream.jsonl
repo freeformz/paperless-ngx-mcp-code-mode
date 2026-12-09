@@ -1,0 +1,9 @@
+{"type":"system","subtype":"init","model":"synthetic"}
+{"type":"tool_use","name":"tool_describe","tool_call_id":"call_1","input":{"names":["mcp__paperless__search","mcp__paperless__execute"]}}
+{"type":"tool_result","name":"tool_describe","tool_call_id":"call_1","output":"ok","is_error":false}
+{"type":"tool_use","name":"mcp__paperless__search","tool_call_id":"call_2","input":{"query":"list tags"}}
+{"type":"tool_result","name":"mcp__paperless__search","tool_call_id":"call_2","output":"ok","is_error":false}
+{"type":"tool_use","name":"mcp__paperless__execute","tool_call_id":"call_3","input":{"code":"return 11;"}}
+{"type":"tool_result","name":"mcp__paperless__execute","tool_call_id":"call_3","output":"ok","is_error":false}
+{"type":"text","text":"11"}
+{"type":"result","exit_code":0,"text":"11","tokens":{"input":100,"output":20,"cache_read":300,"cache_write":0}}
