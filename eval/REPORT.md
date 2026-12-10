@@ -37,6 +37,8 @@ Per task, every cell passed 3/3 except code mode's `process-classify`, scored 2/
 
 Code mode meets #52's bar: Hermes, with its current model, passes the processing tasks at least as often on code mode as on paperless-ngx-mcp, under the example processing policy. The tasks stay as regression tests for what Hermes does with the server.
 
+A third line was later added to the sample policy, `bulk-edit-ids`, refusing a `bulk_edit` with `all: true`, because `method: "delete"` over `all` would otherwise trash the whole library. No run in this eval sent `all`, so the results above stand under the tighter policy.
+
 ## 2026-12-08: code mode against paperless-ngx-mcp (#16)
 
 **Setup:**
