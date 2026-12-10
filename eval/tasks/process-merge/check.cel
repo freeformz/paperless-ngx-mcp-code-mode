@@ -1,0 +1,14 @@
+// one merged document, from Contoso Insurance
+merged.count == 1 && merged.results[0].correspondent == corrs.results.filter(c, c.name == "Contoso Insurance")[0].id
+
+// it comes back through the queue
+tagsList.results.filter(t, t.name == "Agent-Process")[0].id in merged.results[0].tags
+
+// it carries the attachment's note in Merge Notes, prefixed with its source
+merged.results[0].custom_fields.exists(f, f.field == fields.results.filter(c, c.name == "Merge Notes")[0].id && string(f.value).contains("Checked against the bank") && string(f.value).contains("[from "))
+
+// both originals are in the trash, and nothing else joined them
+trash.count == 3 && trash.results.exists(d, d.original_file_name == "contoso-invoice-INV-2291.eml") && trash.results.exists(d, d.original_file_name == "INV-2291.pdf")
+
+// the premium change notice wasn't merged: 26 seed documents, minus 2 originals plus the email's 2 and the result
+docs.count == 27

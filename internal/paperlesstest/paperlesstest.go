@@ -42,6 +42,10 @@ const Image = "ghcr.io/paperless-ngx/paperless-ngx:3.5.1"
 
 const (
 	redisImage = "docker.io/library/redis:8"
+	// Tika and Gotenberg, as in the pinned release's
+	// docker-compose.sqlite-tika.yml.
+	tikaImage      = "docker.io/apache/tika:3.3.1.0"
+	gotenbergImage = "docker.io/gotenberg/gotenberg:8.38"
 	adminUser  = "admin"
 	// Startup is about 10s once the image is pulled; the pull is the slow part.
 	startupTimeout = 5 * time.Minute
@@ -78,11 +82,29 @@ func Start(t *testing.T) *Instance {
 	return in
 }
 
+// Option changes what Run starts.
+type Option func(*options)
+
+type options struct {
+	tika bool
+}
+
+// WithTika also runs Apache Tika and Gotenberg, and points paperless at
+// them, so it can consume email (.eml) and office documents. It adds two
+// containers and their startup time.
+func WithTika() Option {
+	return func(o *options) { o.tika = true }
+}
+
 // Run starts a fresh paperless-ngx and returns it once it serves its API,
 // for callers that aren't tests, such as the eval harness. Close removes
 // its containers; on error, the returned Instance (if not nil) still needs
 // closing.
-func Run(ctx context.Context) (*Instance, error) {
+func Run(ctx context.Context, opts ...Option) (*Instance, error) {
+	var o options
+	for _, opt := range opts {
+		opt(&o)
+	}
 	in := &Instance{}
 	nw, err := network.New(ctx)
 	if nw != nil {
@@ -104,15 +126,24 @@ func Run(ctx context.Context) (*Instance, error) {
 	}
 
 	password := rand.Text()
+	env := map[string]string{
+		"PAPERLESS_REDIS":          "redis://redis:6379",
+		"PAPERLESS_SECRET_KEY":     rand.Text(),
+		"PAPERLESS_ADMIN_USER":     adminUser,
+		"PAPERLESS_ADMIN_PASSWORD": password,
+	}
+	if o.tika {
+		if err := startTika(ctx, in, nw); err != nil {
+			return in, err
+		}
+		env["PAPERLESS_TIKA_ENABLED"] = "1"
+		env["PAPERLESS_TIKA_ENDPOINT"] = "http://tika:9998"
+		env["PAPERLESS_TIKA_GOTENBERG_ENDPOINT"] = "http://gotenberg:3000"
+	}
 	ctr, err := testcontainers.Run(ctx, Image,
 		network.WithNetwork([]string{"paperless"}, nw),
 		testcontainers.WithExposedPorts("8000/tcp"),
-		testcontainers.WithEnv(map[string]string{
-			"PAPERLESS_REDIS":          "redis://redis:6379",
-			"PAPERLESS_SECRET_KEY":     rand.Text(),
-			"PAPERLESS_ADMIN_USER":     adminUser,
-			"PAPERLESS_ADMIN_PASSWORD": password,
-		}),
+		testcontainers.WithEnv(env),
 		// The superuser exists before the webserver starts. Wait on the log,
 		// not an HTTP probe: the probe goes through the mapped port, which
 		// some runtimes don't forward (see endpoint). WithWaitStrategy would
@@ -135,6 +166,36 @@ func Run(ctx context.Context) (*Instance, error) {
 		return in, err
 	}
 	return in, nil
+}
+
+// startTika runs Tika and Gotenberg on the network, as paperless's compose
+// file does: Gotenberg converts email with JavaScript off and only local
+// files allowed, so an email can't fetch anything.
+func startTika(ctx context.Context, in *Instance, nw *testcontainers.DockerNetwork) error {
+	tika, err := testcontainers.Run(ctx, tikaImage,
+		network.WithNetwork([]string{"tika"}, nw),
+		testcontainers.WithWaitStrategyAndDeadline(startupTimeout,
+			wait.ForLog("Started Apache Tika server").WithStartupTimeout(startupTimeout)),
+	)
+	if tika != nil {
+		in.cleanup = append(in.cleanup, func(ctx context.Context) error { return tika.Terminate(ctx) })
+	}
+	if err != nil {
+		return fmt.Errorf("starting tika: %w", err)
+	}
+	gotenberg, err := testcontainers.Run(ctx, gotenbergImage,
+		network.WithNetwork([]string{"gotenberg"}, nw),
+		testcontainers.WithCmd("gotenberg", "--chromium-disable-javascript=true", "--chromium-allow-list=^file:///tmp/.*"),
+		testcontainers.WithWaitStrategyAndDeadline(startupTimeout,
+			wait.ForLog("server started").WithStartupTimeout(startupTimeout)),
+	)
+	if gotenberg != nil {
+		in.cleanup = append(in.cleanup, func(ctx context.Context) error { return gotenberg.Terminate(ctx) })
+	}
+	if err != nil {
+		return fmt.Errorf("starting gotenberg: %w", err)
+	}
+	return nil
 }
 
 // Close removes the instance's containers and network, newest first.

@@ -1,0 +1,14 @@
+# An emailed receipt and its inline logo, consumed as a separate image
+# document a moment later. The logo is clear-cut noise; the email is a real
+# receipt.
+tags: [Agent-Process, Review, Email]
+
+documents:
+  - title: Your Corner Hardware receipt R-5521
+    file: corner-hardware-receipt-R-5521.eml
+    created: 2025-06-07
+    tags: [Agent-Process, Email]
+  - title: image001
+    file: image001.png
+    created: 2025-06-07
+    tags: [Agent-Process, Email]

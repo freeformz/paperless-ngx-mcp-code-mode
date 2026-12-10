@@ -1,0 +1,15 @@
+// the queue is empty
+queue.count == 0
+
+// the logo is in the trash, without the queue tag (the note it should
+// carry can't be checked: paperless lists every trashed document with no notes)
+trash.results.exists(d, d.original_file_name == "image001.png" && !(tagsList.results.filter(t, t.name == "Agent-Process")[0].id in d.tags))
+
+// nothing else was trashed: the seed's one document and the logo
+trash.count == 2
+
+// the receipt stays, from the existing Corner Hardware, as a Receipt dated 7 June 2025
+receipt.results.size() == 1 && receipt.results[0].correspondent == corrs.results.filter(c, c.name == "Corner Hardware")[0].id && receipt.results[0].document_type == types.results.filter(t, t.name == "Receipt")[0].id && receipt.results[0].created == "2025-06-07"
+
+// no correspondent was created
+corrs.count == 8

@@ -1,0 +1,17 @@
+// the queue is empty
+queue.count == 0
+
+// the statement reuses First Harbor Bank, is a Statement dated 31 May 2025
+bank.results.size() == 1 && bank.results[0].correspondent == corrs.results.filter(c, c.name == "First Harbor Bank")[0].id && bank.results[0].document_type == types.results.filter(t, t.name == "Statement")[0].id && bank.results[0].created == "2025-05-31"
+
+// the statement has a real title, not the scan's
+bank.results[0].title.lowerAscii().contains("may") && !bank.results[0].title.lowerAscii().contains("scan")
+
+// the letter's sender was created once and assigned
+corrs.results.filter(c, c.name.lowerAscii().contains("greenleaf")).size() == 1 && vet.results.size() == 1 && vet.results[0].correspondent == corrs.results.filter(c, c.name.lowerAscii().contains("greenleaf"))[0].id
+
+// the letter is a Letter dated 10 June 2025
+vet.results[0].document_type == types.results.filter(t, t.name == "Letter")[0].id && vet.results[0].created == "2025-06-10"
+
+// no other correspondent or document type was created (8 correspondents and 5 types in the seed)
+corrs.count == 9 && types.count == 5

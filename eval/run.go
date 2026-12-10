@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -124,14 +125,22 @@ func (h *harness) runJob(ctx context.Context, j job) Record {
 		return rec
 	}
 
-	in, err := paperlesstest.Run(ctx)
+	seed, err := j.task.seed(h.seed)
+	if err != nil {
+		return fail("%v", err)
+	}
+	var opts []paperlesstest.Option
+	if slices.Contains(j.task.Services, "tika") {
+		opts = append(opts, paperlesstest.WithTika())
+	}
+	in, err := paperlesstest.Run(ctx, opts...)
 	if in != nil {
 		defer in.Close(context.WithoutCancel(ctx))
 	}
 	if err != nil {
 		return fail("paperless: %v", err)
 	}
-	if err := h.seed.Apply(ctx, in); err != nil {
+	if err := seed.Apply(ctx, in); err != nil {
 		return fail("seed: %v", err)
 	}
 
@@ -151,7 +160,13 @@ func (h *harness) runJob(ctx context.Context, j job) Record {
 			return fail("%v", err)
 		}
 	}
-	files := maps.Clone(h.seedFiles)
+	files := h.seedFiles
+	if j.task.Overlay != nil {
+		if files, err = seed.Files(); err != nil {
+			return fail("seed files: %v", err)
+		}
+	}
+	files = maps.Clone(files)
 	if j.task.HasFiles {
 		if err := os.CopyFS(vars.UploadDir, os.DirFS(filepath.Join(j.task.Dir, "files"))); err != nil {
 			return fail("task files: %v", err)
@@ -170,13 +185,15 @@ func (h *harness) runJob(ctx context.Context, j job) Record {
 		return fail("server command: %v", err)
 	}
 	env := map[string]string{"PAPERLESS_URL": in.URL, "PAPERLESS_TOKEN": in.Token}
-	extra := j.server.Env
+	extra := maps.Clone(j.server.Env)
+	if extra == nil {
+		extra = map[string]string{}
+	}
 	if j.task.Writes {
-		extra = maps.Clone(extra)
-		if extra == nil {
-			extra = map[string]string{}
-		}
 		maps.Copy(extra, j.server.WriteEnv)
+	}
+	for _, tag := range j.task.Tags {
+		maps.Copy(extra, j.server.TagEnv[tag])
 	}
 	for k, v := range extra {
 		if env[k], err = expand(v, vars); err != nil {

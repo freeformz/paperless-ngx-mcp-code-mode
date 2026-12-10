@@ -1,0 +1,23 @@
+# The result of an earlier merge, back in the queue with its members'
+# notes in Merge Notes.
+tags: [Agent-Process, Review, Email]
+custom_fields:
+  - {name: Merge Notes, data_type: longtext}
+
+documents:
+  - title: Northwind Telecom May 2025 (merged)
+    filename: northwind-may-2025.txt
+    created: 2025-05-12
+    correspondent: Northwind Telecom
+    document_type: Invoice
+    tags: [invoice, Email, Agent-Process]
+    custom_fields:
+      Merge Notes: |-
+        [from 31] Asked Northwind to switch this contract to paper billing.
+        ---
+        [from 32] Paid by card on 2025-05-20.
+    text: |
+      Northwind Telecom
+      Mobile and broadband, May 2025
+      Contract NW-55102
+      Amount: EUR 44.99

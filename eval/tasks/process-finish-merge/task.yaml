@@ -1,0 +1,12 @@
+preamble: ../processing-rules.md
+prompt: |
+  Process the queue now.
+tags: [write, processing, custom-fields]
+writes: true
+timeout: 10m
+max_turns: 60
+queries:
+  queue: /api/documents/?tags__name__iexact=Agent-Process&fields=id
+  doc: /api/documents/?original_filename__iexact=northwind-may-2025.txt&fields=id,title,tags,notes,custom_fields
+  tagsList: /api/tags/?page_size=100&fields=id,name
+  fields: /api/custom_fields/?page_size=100&fields=id,name

@@ -1,0 +1,51 @@
+From: Contoso Insurance Billing <billing@contoso.example>
+To: Alex Doe <alex@doe.example>
+Subject: Your Contoso Insurance invoice INV-2291
+Date: Sun, 15 Jun 2025 08:12:00 +0000
+Message-ID: <inv-2291@contoso.example>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="----=_Part_mix_eval"
+
+------=_Part_mix_eval
+Content-Type: multipart/related; boundary="----=_Part_rel_eval"
+
+------=_Part_rel_eval
+Content-Type: multipart/alternative; boundary="----=_Part_alt_eval"
+
+------=_Part_alt_eval
+Content-Type: text/plain; charset=utf-8
+
+Dear Alex Doe,
+
+Please find attached invoice INV-2291 for your home insurance policy HX-20931.
+Amount due: EUR 436.00 by 15 July 2025, collected by direct debit.
+
+Contoso Insurance Billing
+------=_Part_alt_eval
+Content-Type: text/html; charset=utf-8
+
+<p>Dear Alex Doe,</p><p>Please find attached invoice <b>INV-2291</b> for your home insurance policy HX-20931.<br>Amount due: EUR 436.00 by 15 July 2025, collected by direct debit.</p><p>Contoso Insurance Billing</p>
+------=_Part_alt_eval--
+------=_Part_rel_eval--
+------=_Part_mix_eval
+Content-Type: application/pdf; name="INV-2291.pdf"
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="INV-2291.pdf"
+
+JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2Jq
+CjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2Jq
+CjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA2MTIg
+NzkyXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4g
+Pj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCAzNjYgPj4Kc3RyZWFtCkJUIC9GMSAxMiBU
+ZiA3MiA3MjAgVGQgMTYgVEwKKENvbnRvc28gSW5zdXJhbmNlKSAnCihJbnZvaWNlIElOVi0yMjkx
+KSAnCihJbnZvaWNlIGRhdGU6IDE1IEp1bmUgMjAyNSkgJwooQmlsbCB0bzogQWxleCBEb2UsIDEg
+RXhhbXBsZSBXYXksIEFwYXJ0bWVudCA0KSAnCihIb21lIGluc3VyYW5jZSwgcG9saWN5IEhYLTIw
+OTMxKSAnCihBbm51YWwgcHJlbWl1bSAxIEphbnVhcnkgMjAyNiB0byAzMSBEZWNlbWJlciAyMDI2
+OiBFVVIgNDM2LjAwKSAnCihBbW91bnQgZHVlOiBFVVIgNDM2LjAwLCBieSAxNSBKdWx5IDIwMjUp
+ICcKKFBhaWQgYnkgZGlyZWN0IGRlYml0IGZyb20geW91ciBhY2NvdW50IGF0IEZpcnN0IEhhcmJv
+ciBCYW5rLikgJwpFVAplbmRzdHJlYW0KZW5kb2JqCjUgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1
+YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhID4+CmVuZG9iagp4cmVmCjAgNgowMDAw
+MDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMDkgMDAwMDAgbiAKMDAwMDAwMDA1OCAwMDAwMCBuIAow
+MDAwMDAwMTE1IDAwMDAwIG4gCjAwMDAwMDAyNDEgMDAwMDAgbiAKMDAwMDAwMDY1OCAwMDAwMCBu
+IAp0cmFpbGVyCjw8IC9TaXplIDYgL1Jvb3QgMSAwIFIgPj4Kc3RhcnR4cmVmCjcyOAolJUVPRgo=
+------=_Part_mix_eval--

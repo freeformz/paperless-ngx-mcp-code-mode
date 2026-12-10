@@ -1,0 +1,13 @@
+preamble: ../processing-rules.md
+prompt: |
+  Process the queue now.
+tags: [write, processing]
+writes: true
+timeout: 10m
+max_turns: 60
+queries:
+  queue: /api/documents/?tags__name__iexact=Agent-Process&fields=id
+  bank: /api/documents/?original_filename__iexact=SCAN_20250612_0931.txt&fields=id,title,correspondent,document_type,created,tags
+  vet: /api/documents/?original_filename__iexact=scan0002.txt&fields=id,title,correspondent,document_type,created,tags
+  corrs: /api/correspondents/?page_size=100&fields=id,name
+  types: /api/document_types/?page_size=100&fields=id,name

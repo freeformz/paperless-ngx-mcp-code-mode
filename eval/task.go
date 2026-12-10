@@ -31,6 +31,16 @@ type Task struct {
 	// Queries are API GETs (paths starting /api/) run after the agent ends;
 	// each result is a CEL variable named by its key.
 	Queries map[string]string `yaml:"queries"`
+	// Preamble is a file, relative to the task's directory, whose text goes
+	// before the prompt: rules several tasks share.
+	Preamble string `yaml:"preamble"`
+	// Services are what paperless runs with besides Redis: "tika" adds
+	// Tika and Gotenberg, for email and office documents.
+	Services []string `yaml:"services"`
+
+	// Overlay is the task's seed.yaml, if it has one: what its runs load on
+	// top of the base seed.
+	Overlay *Seed `yaml:"-"`
 
 	Checks []*Check `yaml:"-"`
 	// HasFiles is whether files/ exists.
@@ -100,6 +110,18 @@ func LoadTask(dir string) (*Task, error) {
 	if strings.TrimSpace(t.Prompt) == "" {
 		return nil, fmt.Errorf("task %s: no prompt", t.Name)
 	}
+	if t.Preamble != "" {
+		pre, err := os.ReadFile(filepath.Join(dir, t.Preamble))
+		if err != nil {
+			return nil, fmt.Errorf("task %s: preamble: %w", t.Name, err)
+		}
+		t.Prompt = strings.TrimSpace(string(pre)) + "\n\n" + t.Prompt
+	}
+	for _, s := range t.Services {
+		if !slices.Contains(services, s) {
+			return nil, fmt.Errorf("task %s: service %q is not one of %v", t.Name, s, services)
+		}
+	}
 	if _, err := expand(t.Prompt, Vars{}); err != nil {
 		return nil, fmt.Errorf("task %s: prompt: %w", t.Name, err)
 	}
@@ -124,6 +146,11 @@ func LoadTask(dir string) (*Task, error) {
 	if t.Checks, err = compileChecks(string(src), t.Queries); err != nil {
 		return nil, fmt.Errorf("task %s: check.cel: %w", t.Name, err)
 	}
+	if _, err := os.Stat(filepath.Join(dir, "seed.yaml")); err == nil {
+		if t.Overlay, err = readSeed(dir); err != nil {
+			return nil, fmt.Errorf("task %s: %w", t.Name, err)
+		}
+	}
 	st, err := os.Stat(filepath.Join(dir, "files"))
 	switch {
 	case err == nil:
@@ -132,6 +159,18 @@ func LoadTask(dir string) (*Task, error) {
 		return nil, fmt.Errorf("task %s: %w", t.Name, err)
 	}
 	return t, nil
+}
+
+// services are the Task.Services paperlesstest can run.
+var services = []string{"tika"}
+
+// seed is the base seed with the task's overlay.
+func (t *Task) seed(base *Seed) (*Seed, error) {
+	s, err := base.With(t.Overlay)
+	if err != nil {
+		return nil, fmt.Errorf("task %s: seed.yaml: %w", t.Name, err)
+	}
+	return s, nil
 }
 
 // selectTasks keeps the named tasks (comma-separated) and those with any of
