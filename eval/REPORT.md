@@ -2,6 +2,41 @@
 
 The curated record of eval runs that informed a decision. Raw results stay in `eval/results/` (gitignored); `eval/README.md` explains the harness.
 
+## 2026-12-10: Hermes's Paperless processing on both servers (#52)
+
+**Setup:**
+- **Servers:** code mode at `883662e` (PR #54), under the `processing` call policy in `eval/config.yaml` (reads, document edits, notes, merges, new correspondents and types, trashing; every other delete and the trash's restore and empty refused), and paperless-ngx-mcp `v0.9.3` ("classic") with its full toolset.
+- **Agent:** Hermes Agent v1.0.0 (`hermes chat`, `eval/hermes.go`) with `gemini-4-carbon`, in a throwaway home: no skills, memory or SOUL.md.
+- **Library:** paperless-ngx 3.5.1 with Tika and Gotenberg for the email tasks; seed version 2 plus each task's overlay.
+- **Matrix:** the 5 `process-*` tasks × 2 servers × 3 repeats = 30 runs, one at a time.
+
+**Dataset:** `eval/results/20261210T012644Z-v0.0.1-3-g883662e`.
+
+### Results
+
+| server | passed | median input tokens | total input | total uncached input | total output | median tool calls | median seconds |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| code-mode | 15/15 (14/15 as scored) | 344,321 | 5.92M | 3.36M | 112,642 | 25 | 170 |
+| classic | 15/15 | 443,535 | 7.44M | 4.17M | 122,639 | 13 | 154 |
+
+Per task, every cell passed 3/3 except code mode's `process-classify`, scored 2/3; per-task medians are in the dataset's `summary.md`.
+
+### What it shows
+
+- **Code mode does Hermes's processing as reliably as the old server.** The one failed run, `process-classify.hermes.code-mode.3`, passed every check on the library. It was failed for "1 tool outside the MCP server": Gemini sent 12 `describe` calls as one batch through Hermes's `tool_call` bridge, Hermes refused the batch (it takes one local tool at a time), and the agent retried them one by one. The harness counted the nameless batch as a foreign tool. PR #54 fixes the parser; replayed through it, that transcript has no foreign tool calls.
+- **The call policy refused nothing.** No `execute` in any code-mode run returned a refusal, so the example processing policy covers everything the skill does.
+- **Code mode used 1.26× less input in total** (1.24× less uncached), a much smaller gap than with Claude in #16. Hermes defers MCP tools behind its own Tool Search, so classic's 131 definitions aren't all in every request, and these tasks are long (15–30 tool calls), so the conversation dominates the input rather than the definitions.
+- **Code mode takes about twice the tool calls** (median 25 against 13): Gemini searches and describes many operations before its first `execute`, often a dozen `describe`s. Wall time is similar.
+- **Tool errors in code-mode runs were all recovered within the run** (12 in 15 runs):
+  - 7 `describe` calls for `MatchingAlgorithmEnum`, a name Gemini guessed; `describe` suggested `MatchingAlgorithm` and the agent moved on;
+  - 3 `search` queries over its 10-word limit;
+  - 1 batched `tool_call` (above);
+  - 1 script that used `Intl`, which the sandbox doesn't have (`ReferenceError: Intl is not defined`); the agent rewrote it without.
+
+### Decision
+
+Code mode meets #52's bar: Hermes, with its current model, passes the processing tasks at least as often on code mode as on paperless-ngx-mcp, under the example processing policy. The tasks stay as regression tests for what Hermes does with the server.
+
 ## 2026-12-08: code mode against paperless-ngx-mcp (#16)
 
 **Setup:**

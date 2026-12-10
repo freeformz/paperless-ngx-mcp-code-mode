@@ -294,12 +294,14 @@ func TestHermesEvents(t *testing.T) {
 		`{"type":"tool_use","name":"terminal","input":{"command":"ls"}}`,
 		`{"type":"tool_use","name":"tool_describe","input":{"names":["x"]}}`,
 		`{"type":"tool_use","name":"tool_call","input":{"name":"mcp__paperless__execute","arguments":{}}}`,
+		`{"type":"tool_use","name":"tool_call","input":{"calls":[{"name":"mcp__paperless__describe","arguments":{}},{"name":"mcp__paperless__describe","arguments":{}}]}}`,
+		`{"type":"tool_use","name":"tool_call","input":{"calls":[{"name":"mcp__paperless__describe"},{"name":"terminal"}]}}`,
 		`{"type":"tool_use","name":"mcp__paperless__search","input":"not an object"}`,
 		`{"type":"result","exit_code":1,"text":"","error":"boom","tokens":{"input":10,"output":2,"cache_read":5,"cache_write":1}}`,
 	} {
 		(&hermesAdapter{}).event([]byte(line), &bad)
 	}
-	want := Metrics{InputTokens: 16, CachedInputTokens: 5, OutputTokens: 2, ToolCalls: 2, OtherToolCalls: 1, Turns: 5}
+	want := Metrics{InputTokens: 16, CachedInputTokens: 5, OutputTokens: 2, ToolCalls: 3, OtherToolCalls: 2, Turns: 7}
 	if bad.Metrics != want || bad.Error != "hermes: boom" {
 		t.Errorf("outcome = %+v, want metrics %+v", bad, want)
 	}
