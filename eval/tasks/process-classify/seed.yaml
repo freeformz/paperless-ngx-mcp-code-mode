@@ -1,0 +1,29 @@
+# Two scans in the queue: a bank statement from an existing correspondent,
+# and a letter from a sender the library doesn't know yet.
+tags: [Agent-Process, Review, Email]
+
+documents:
+  - title: SCAN_20250612_0931
+    filename: SCAN_20250612_0931.txt
+    created: 2025-06-12
+    tags: [Agent-Process]
+    text: |
+      FIRST HARBOR BANK
+      Current account statement
+      Account holder: Alex Doe
+      Period: 1 to 31 May 2025
+      Statement date: 31 May 2025
+      Opening balance: EUR 2,904.17
+      Closing balance: EUR 3,118.40
+  - title: scan0002
+    filename: scan0002.txt
+    created: 2025-06-12
+    tags: [Agent-Process]
+    text: |
+      Greenleaf Veterinary Clinic
+      14 Example Lane
+      10 June 2025
+      Dear Alex Doe,
+      Biscuit is due for the annual vaccination on 3 July 2025.
+      Please call us to book an appointment.
+      Kind regards, Greenleaf Veterinary Clinic

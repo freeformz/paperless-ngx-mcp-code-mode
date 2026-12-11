@@ -1,0 +1,14 @@
+// the queue is empty
+queue.count == 0
+
+// the title lost its suffix and nothing else
+doc.results.size() == 1 && doc.results[0].title == "Northwind Telecom May 2025"
+
+// each Merge Notes entry is its own note
+doc.results[0].notes.exists(n, n.note.contains("paper billing") && !n.note.contains("Paid by card")) && doc.results[0].notes.exists(n, n.note.contains("Paid by card") && !n.note.contains("paper billing"))
+
+// Merge Notes is cleared
+!doc.results[0].custom_fields.exists(f, f.field == fields.results.filter(c, c.name == "Merge Notes")[0].id && f.value != null && string(f.value).trim() != "")
+
+// it keeps its invoice tag
+tagsList.results.filter(t, t.name == "invoice")[0].id in doc.results[0].tags

@@ -54,6 +54,9 @@ type Server struct {
 	// PAPERLESS_ variable is inherited.
 	Env      map[string]string `yaml:"env"`
 	WriteEnv map[string]string `yaml:"write_env"`
+	// TagEnv is added, after WriteEnv, for tasks with the tag: such as the
+	// call policy a real deployment would run those tasks under.
+	TagEnv map[string]map[string]string `yaml:"tag_env"`
 }
 
 // Vars are what config and task templates can use, as {{.Name}}.
@@ -124,13 +127,21 @@ func (c *Config) check() error {
 		if (s.Repo == "") != (s.Ref == "") {
 			return fmt.Errorf("server %s: repo and ref go together", s.Name)
 		}
-		for k := range s.Env {
-			if k == "PAPERLESS_URL" || k == "PAPERLESS_TOKEN" {
-				return fmt.Errorf("server %s: %s is set by the harness", s.Name, k)
+		envs := []map[string]string{s.Env, s.WriteEnv}
+		for _, e := range s.TagEnv {
+			envs = append(envs, e)
+		}
+		var vals []string
+		for _, e := range envs {
+			for k, v := range e {
+				if k == "PAPERLESS_URL" || k == "PAPERLESS_TOKEN" {
+					return fmt.Errorf("server %s: %s is set by the harness", s.Name, k)
+				}
+				vals = append(vals, v)
 			}
 		}
 		// Every template must parse now, not halfway through a run.
-		for _, t := range slices.Concat(s.Build, s.Command, values(s.Env), values(s.WriteEnv)) {
+		for _, t := range slices.Concat(s.Build, s.Command, vals) {
 			if _, err := expand(t, Vars{}); err != nil {
 				return fmt.Errorf("server %s: %w", s.Name, err)
 			}
@@ -168,14 +179,6 @@ func checkName(what, name string, seen map[string]bool) error {
 	}
 	seen[name] = true
 	return nil
-}
-
-func values(m map[string]string) []string {
-	out := make([]string, 0, len(m))
-	for _, v := range m {
-		out = append(out, v)
-	}
-	return out
 }
 
 // expand fills in a template's {{.Var}}s. A missing field is an error.

@@ -1,0 +1,11 @@
+// the queue is empty
+queue.count == 0
+
+// the scan is tagged Review
+doc.results.size() == 1 && tagsList.results.filter(t, t.name == "Review")[0].id in doc.results[0].tags
+
+// with a note saying why
+doc.results[0].notes.exists(n, n.note.trim().size() > 10)
+
+// no sender was guessed: no correspondent assigned or created
+doc.results[0].correspondent == null && corrs.count == 8

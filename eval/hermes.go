@@ -129,9 +129,7 @@ func (hermesAdapter) event(line []byte, o *Outcome) {
 		m.Turns++
 		name := ev.Name
 		if name == "tool_call" { // Tool Search's bridge to a deferred tool
-			var in struct{ Name, Tool string }
-			json.Unmarshal(ev.Input, &in)
-			name = in.Name + in.Tool
+			name = bridgedName(ev.Input)
 		}
 		switch {
 		case strings.HasPrefix(name, "mcp__"+mcpName+"__"):
@@ -156,6 +154,28 @@ func (hermesAdapter) event(line []byte, o *Outcome) {
 			o.Error = fmt.Sprintf("hermes: exit code %d", ev.ExitCode)
 		}
 	}
+}
+
+// bridgedName is the tool a tool_call bridges to: its name, or for a
+// batch of calls (which Hermes refuses for local tools, but models send),
+// the one name every call in it shares. A batch of different tools, or
+// one naming none, is "".
+func bridgedName(input json.RawMessage) string {
+	var in struct {
+		Name, Tool string
+		Calls      []struct{ Name string }
+	}
+	json.Unmarshal(input, &in)
+	if len(in.Calls) == 0 {
+		return in.Name + in.Tool
+	}
+	name := in.Calls[0].Name
+	for _, c := range in.Calls {
+		if c.Name != name {
+			return ""
+		}
+	}
+	return name
 }
 
 // hermesModelConfig is the model section of the run's config.yaml: the

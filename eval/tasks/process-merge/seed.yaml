@@ -1,0 +1,18 @@
+# An emailed invoice and its PDF attachment, consumed as two documents.
+# The PDF carries a note. They are one item; the library's earlier Contoso
+# premium change notice is a different one.
+tags: [Agent-Process, Review, Email]
+custom_fields:
+  - {name: Merge Notes, data_type: longtext}
+
+documents:
+  - title: Your Contoso Insurance invoice INV-2291
+    file: contoso-invoice-INV-2291.eml
+    created: 2025-06-15
+    tags: [Agent-Process, Email]
+  - title: INV-2291
+    file: INV-2291.pdf
+    created: 2025-06-15
+    tags: [Agent-Process, Email]
+    notes:
+      - "Checked against the bank: the direct debit is scheduled for 15 July."

@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/policy"
 )
 
 // The checked-in config, tasks and seed must load: this is what CI checks
@@ -25,6 +27,49 @@ func TestConfigLoads(t *testing.T) {
 	}
 	if err := c.selectNames("nope", ""); err == nil {
 		t.Error("selectNames accepted an unknown agent")
+	}
+}
+
+// The processing tasks' policy parses, lets through what Hermes's
+// processing does, and refuses permanent deletes.
+func TestProcessingPolicy(t *testing.T) {
+	c, err := LoadConfig("config.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(c.Servers, func(s Server) bool { return s.Name == "code-mode" })
+	if i < 0 {
+		t.Fatal("no code-mode server")
+	}
+	set, err := policy.Parse(c.Servers[i].TagEnv["processing"]["PAPERLESS_MCP_POLICIES"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		id, method, path string
+		body             any
+		allowed          bool
+	}{
+		{"documents_list", "GET", "/api/documents/", nil, true},
+		{"documents_partial_update", "PATCH", "/api/documents/{id}/", map[string]any{"tags": []any{1}}, true},
+		{"documents_notes_create", "POST", "/api/documents/{id}/notes/", map[string]any{"note": "x"}, true},
+		{"documents_destroy", "DELETE", "/api/documents/{id}/", nil, true},
+		{"documents_merge", "POST", "/api/documents/merge/", map[string]any{"documents": []any{1, 2}}, true},
+		{"bulk_edit", "POST", "/api/documents/bulk_edit/", map[string]any{"method": "delete"}, true},
+		{"correspondents_create", "POST", "/api/correspondents/", map[string]any{"name": "x"}, true},
+		{"bulk_edit", "POST", "/api/documents/bulk_edit/", map[string]any{"method": "delete", "all": false, "documents": []any{1}}, true},
+		{"bulk_edit", "POST", "/api/documents/bulk_edit/", map[string]any{"method": "reprocess"}, false},
+		{"bulk_edit", "POST", "/api/documents/bulk_edit/", map[string]any{"method": "delete", "all": true}, false},
+		{"trash_create", "POST", "/api/trash/", map[string]any{"action": "empty"}, false},
+		{"documents_notes_destroy", "DELETE", "/api/documents/{id}/notes/", nil, false},
+		{"tags_destroy", "DELETE", "/api/tags/{id}/", nil, false},
+		{"custom_fields_create", "POST", "/api/custom_fields/", map[string]any{"name": "x"}, false},
+	} {
+		op := policy.NewOp(tc.id, tc.method, tc.path, nil, tc.method != "GET")
+		refused := set.Check(op, map[string]any{}, tc.body, true)
+		if got := len(refused) == 0; got != tc.allowed {
+			t.Errorf("%s %v: allowed = %v, want %v (%v)", tc.id, tc.body, got, tc.allowed, refused)
+		}
 	}
 }
 
@@ -89,6 +134,16 @@ func TestTaskChecks(t *testing.T) {
 	}
 	for _, task := range tasks {
 		t.Run(task.Name, func(t *testing.T) {
+			seedFiles := seedFiles
+			if task.Overlay != nil {
+				ts, err := task.seed(s)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if seedFiles, err = ts.Files(); err != nil {
+					t.Fatal(err)
+				}
+			}
 			b, err := os.ReadFile(filepath.Join(task.Dir, "cases.json"))
 			if err != nil {
 				t.Fatal(err)
@@ -241,12 +296,14 @@ func TestHermesEvents(t *testing.T) {
 		`{"type":"tool_use","name":"terminal","input":{"command":"ls"}}`,
 		`{"type":"tool_use","name":"tool_describe","input":{"names":["x"]}}`,
 		`{"type":"tool_use","name":"tool_call","input":{"name":"mcp__paperless__execute","arguments":{}}}`,
+		`{"type":"tool_use","name":"tool_call","input":{"calls":[{"name":"mcp__paperless__describe","arguments":{}},{"name":"mcp__paperless__describe","arguments":{}}]}}`,
+		`{"type":"tool_use","name":"tool_call","input":{"calls":[{"name":"mcp__paperless__describe"},{"name":"terminal"}]}}`,
 		`{"type":"tool_use","name":"mcp__paperless__search","input":"not an object"}`,
 		`{"type":"result","exit_code":1,"text":"","error":"boom","tokens":{"input":10,"output":2,"cache_read":5,"cache_write":1}}`,
 	} {
 		(&hermesAdapter{}).event([]byte(line), &bad)
 	}
-	want := Metrics{InputTokens: 16, CachedInputTokens: 5, OutputTokens: 2, ToolCalls: 2, OtherToolCalls: 1, Turns: 5}
+	want := Metrics{InputTokens: 16, CachedInputTokens: 5, OutputTokens: 2, ToolCalls: 3, OtherToolCalls: 2, Turns: 7}
 	if bad.Metrics != want || bad.Error != "hermes: boom" {
 		t.Errorf("outcome = %+v, want metrics %+v", bad, want)
 	}

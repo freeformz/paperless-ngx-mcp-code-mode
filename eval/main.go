@@ -88,6 +88,11 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	for _, t := range selected {
+		if _, err := t.seed(seed); err != nil {
+			return err
+		}
+	}
 	if *list {
 		for _, t := range selected {
 			for _, a := range cfg.Agents {

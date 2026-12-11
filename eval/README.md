@@ -51,9 +51,12 @@ A task is a directory under `tasks/`:
   - `writes`: `true` runs the server with its `write_env` (for code mode, `PAPERLESS_MCP_POLICIES=NONE`). Otherwise it runs with its defaults, which for code mode is read-only.
   - `timeout` (default 5m) and `max_turns` (default 30).
   - `queries`: API paths to GET after the run, each bound to a CEL variable by its key.
+  - `preamble` (optional): a file, relative to the task's directory, whose text goes before the prompt, for rules several tasks share (such as `tasks/processing-rules.md`).
+  - `services` (optional): `tika` runs Tika and Gotenberg beside paperless (`paperlesstest.WithTika`), so it can consume `.eml` files and archive them as PDFs. It adds two containers to each run's startup.
 - `check.cel`: one or more CEL expressions, separated by blank lines, that must all be true. A leading `// comment` names a check in failure reasons. Besides the queries, checks can use `answer` (the agent's final message), `downloads` (each file in the download directory as `{name, size, sha256}`) and `files` (the seed's and the task's files by name, as `{size, sha256}`). cel-go's strings, lists and sets extensions are available.
 - `cases.json`: inputs the checks must accept (`"pass": true`) and reject, at least one of each; `{{file.pdf}}` stands for a seed file's sha256. Include the untouched seed as a failing case for a write task.
 - `files/` (optional): copied into the upload directory.
+- `seed.yaml` (optional): an overlay loaded on top of the base seed for this task only, in the same format without `version`. It can add tags, correspondents, document types, custom fields and documents, and its documents can use the base seed's names. Its files are relative to the task's directory.
 
 The seed is deterministic, so checks can name documents by title. If a task relies on a fact about the seed, add it to the header of `seed/seed.yaml`, and to `TestSeedApplies` if it's a count.
 
@@ -63,8 +66,23 @@ The seed is deterministic, so checks can name documents by title. If a task reli
 
 - **Agents** have a `name`, a `kind` (`claude`, `codex` or `hermes`), an optional `model`, and extra `args`. Another CLI needs an adapter in `agent.go`: its command line, and a parser for its JSON events into the common metrics.
 - **Hermes** agents (`hermes.go`, #52) take either a `profile`, whose `model:` section is read from `~/.hermes` when the eval starts (so the eval follows whatever model that profile runs), or a `model` with its `provider`. Each run gets a throwaway `HERMES_HOME` whose only MCP server is the one under test, run with `-t mcp-paperless --ignore-rules`, so none of the user's profiles, memory, skills or SOUL.md are read or changed. That home doesn't see `~/.hermes/auth.json`, so the provider's key must be exported, such as `GOOGLE_API_KEY` for `gemini`. Each one-shot chat starts a gateway for its home; the run ends with `hermes gateway stop`, removes the launchd entry Hermes leaves behind, and deletes the home (several hundred MB). Run Hermes cells with `-parallel 1` on socktainer, where parallel starts can fail to create the container network.
-- **Servers** have a `name`, a `command` and `env`, plus `write_env` for tasks that write. An optional `build` runs once per eval run; with `repo` and `ref`, the ref is exported with `git archive` and built there, so a pinned release is compared rather than whatever is checked out. Templates can use `{{.Root}}`, `{{.BinDir}}`, `{{.SrcDir}}`, `{{.UploadDir}}` and `{{.DownloadDir}}`. The harness sets `PAPERLESS_URL` and `PAPERLESS_TOKEN`, and no other `PAPERLESS_` variable reaches the server.
+- **Servers** have a `name`, a `command` and `env`, plus `write_env` for tasks that write, and `tag_env` for tasks with a given tag (code mode runs the `processing` tasks under the call policy Hermes would use, not `NONE`). An optional `build` runs once per eval run; with `repo` and `ref`, the ref is exported with `git archive` and built there, so a pinned release is compared rather than whatever is checked out. Templates can use `{{.Root}}`, `{{.BinDir}}`, `{{.SrcDir}}`, `{{.UploadDir}}` and `{{.DownloadDir}}`. The harness sets `PAPERLESS_URL` and `PAPERLESS_TOKEN`, and no other `PAPERLESS_` variable reaches the server.
 
 ## Seed
 
-`seed/seed.yaml` holds tags, correspondents, document types, custom fields and documents (inline text, or a file in `seed/`), with fixed dates and metadata. Bump its `version` whenever it changes: records carry it, so runs on different seeds aren't compared as if they were alike. A cell takes about a minute to start a container and load the seed before the agent runs.
+`seed/seed.yaml` holds tags, correspondents, document types, custom fields and documents (inline text, or a file in `seed/`), with fixed dates and metadata. A document can also have `notes`, and a text document a `filename` (its original file name; by default its title, slugged). Bump its `version` whenever it changes: records carry it, so runs on different seeds aren't compared as if they were alike. A cell takes about a minute to start a container and load the seed before the agent runs.
+
+
+## Hermes processing tasks (#52)
+
+The `process-*` tasks (tag `processing`) model a fictional document-processing workflow, one step each. Every one has the same prompt, `tasks/processing-rules.md` (the skill's rules, condensed, for a made-up household), and its own queue in its `seed.yaml`:
+
+| task | queue | checked |
+|---|---|---|
+| `process-classify` | a bank statement scan and a letter from an unknown sender | titles, the existing correspondent reused, one new correspondent, types, dates, no new types, queue empty |
+| `process-noise` | an emailed receipt (`.eml`) and its inline logo as an image document | the logo in the trash without the queue tag, the receipt classified, nothing else trashed |
+| `process-review` | a scan with no sender, an unclear form and an ambiguous date | Review with a note, no correspondent guessed |
+| `process-finish-merge` | a merge result with two entries in Merge Notes | each entry its own note, Merge Notes cleared, the suffix removed |
+| `process-merge` | an emailed invoice (`.eml`) and its PDF attachment, with a note | one merged document, still queued, with the note in Merge Notes; both originals in the trash; the earlier Contoso notice not merged |
+
+Paperless lists trashed documents with no notes, so the note on a trashed logo can't be checked.

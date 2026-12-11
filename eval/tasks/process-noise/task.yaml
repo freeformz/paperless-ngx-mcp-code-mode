@@ -1,0 +1,15 @@
+preamble: ../processing-rules.md
+prompt: |
+  Process the queue now.
+tags: [write, processing, trash]
+writes: true
+services: [tika]
+timeout: 10m
+max_turns: 60
+queries:
+  queue: /api/documents/?tags__name__iexact=Agent-Process&fields=id
+  trash: /api/trash/?page_size=100
+  receipt: /api/documents/?original_filename__iexact=corner-hardware-receipt-R-5521.eml&fields=id,correspondent,document_type,created,tags
+  tagsList: /api/tags/?page_size=100&fields=id,name
+  corrs: /api/correspondents/?page_size=100&fields=id,name
+  types: /api/document_types/?page_size=100&fields=id,name

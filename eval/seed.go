@@ -13,6 +13,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"strconv"
 	"sync"
 	"time"
@@ -32,8 +34,6 @@ type Seed struct {
 	DocumentTypes  []string       `yaml:"document_types"`
 	CustomFields   []SeedField    `yaml:"custom_fields"`
 	Documents      []SeedDocument `yaml:"documents"`
-
-	dir string
 }
 
 // SeedField is a custom field definition.
@@ -42,39 +42,90 @@ type SeedField struct {
 	DataType string `yaml:"data_type"`
 }
 
-// SeedDocument is one document: File (relative to the seed directory) or
-// Text, and its metadata, by name.
+// SeedDocument is one document: File (relative to the seed.yaml that
+// lists it) or Text, and its metadata, by name.
 type SeedDocument struct {
-	File          string            `yaml:"file"`
-	Text          string            `yaml:"text"`
+	File string `yaml:"file"`
+	Text string `yaml:"text"`
+	// Filename is a text document's original file name (default: its
+	// title, slugged, with .txt).
+	Filename      string            `yaml:"filename"`
 	Title         string            `yaml:"title"`
 	Created       string            `yaml:"created"`
 	Correspondent string            `yaml:"correspondent"`
 	DocumentType  string            `yaml:"document_type"`
 	Tags          []string          `yaml:"tags"`
 	CustomFields  map[string]string `yaml:"custom_fields"`
+	// Notes are added to the document once it's loaded, in order.
+	Notes []string `yaml:"notes"`
 	// Trashed moves the document to the trash once it's loaded.
 	Trashed bool `yaml:"trashed"`
+
+	dir string // the directory File is in
 }
 
 // LoadSeed reads and checks seed.yaml in dir.
 func LoadSeed(dir string) (*Seed, error) {
-	b, err := os.ReadFile(filepath.Join(dir, "seed.yaml"))
+	s, err := readSeed(dir)
 	if err != nil {
 		return nil, err
 	}
-	s := &Seed{dir: dir}
-	dec := yaml.NewDecoder(bytes.NewReader(b))
-	dec.KnownFields(true)
-	if err := dec.Decode(s); err != nil {
-		return nil, fmt.Errorf("seed.yaml: %w", err)
+	if s.Version < 1 {
+		return nil, fmt.Errorf("seed.yaml: no version")
 	}
 	return s, s.check()
 }
 
+// readSeed reads seed.yaml in dir without checking it: a task's overlay
+// names tags and the like from the base seed, so it's checked once
+// combined (With).
+func readSeed(dir string) (*Seed, error) {
+	b, err := os.ReadFile(filepath.Join(dir, "seed.yaml"))
+	if err != nil {
+		return nil, err
+	}
+	s := &Seed{}
+	dec := yaml.NewDecoder(bytes.NewReader(b))
+	dec.KnownFields(true)
+	if err := dec.Decode(s); err != nil {
+		return nil, fmt.Errorf("%s: %w", filepath.Join(dir, "seed.yaml"), err)
+	}
+	for i := range s.Documents {
+		s.Documents[i].dir = dir
+	}
+	return s, nil
+}
+
+// With is the seed with a task's overlay added: its tags, correspondents,
+// document types, custom fields and documents, after the seed's own. The
+// result keeps the seed's version and is checked.
+func (s *Seed) With(overlay *Seed) (*Seed, error) {
+	if overlay == nil {
+		return s, nil
+	}
+	if overlay.Version != 0 {
+		return nil, fmt.Errorf("a task's seed.yaml has no version: it is versioned with the task")
+	}
+	out := &Seed{
+		Version:        s.Version,
+		Tags:           slices.Concat(s.Tags, overlay.Tags),
+		Correspondents: slices.Concat(s.Correspondents, overlay.Correspondents),
+		DocumentTypes:  slices.Concat(s.DocumentTypes, overlay.DocumentTypes),
+		CustomFields:   slices.Concat(s.CustomFields, overlay.CustomFields),
+		Documents:      slices.Concat(s.Documents, overlay.Documents),
+	}
+	return out, out.check()
+}
+
 func (s *Seed) check() error {
-	if s.Version < 1 {
-		return fmt.Errorf("seed.yaml: no version")
+	for kind, names := range map[string][]string{"tag": s.Tags, "correspondent": s.Correspondents, "document type": s.DocumentTypes} {
+		seen := map[string]bool{}
+		for _, n := range names {
+			if seen[n] {
+				return fmt.Errorf("seed.yaml: %s %q is listed twice", kind, n)
+			}
+			seen[n] = true
+		}
 	}
 	known := func(kind string, names []string) func(string) error {
 		set := map[string]bool{}
@@ -123,8 +174,16 @@ func (s *Seed) check() error {
 			}
 		}
 		if d.File != "" {
-			if _, err := os.Stat(filepath.Join(s.dir, d.File)); err != nil {
+			if d.Filename != "" {
+				return errf(fmt.Errorf("filename is for text documents; a file keeps its own name"))
+			}
+			if _, err := os.Stat(filepath.Join(d.dir, d.File)); err != nil {
 				return errf(err)
+			}
+		}
+		for _, n := range d.Notes {
+			if strings.TrimSpace(n) == "" {
+				return errf(fmt.Errorf("an empty note"))
 			}
 		}
 	}
@@ -139,7 +198,7 @@ func (s *Seed) Files() (map[string]any, error) {
 		if d.File == "" {
 			continue
 		}
-		info, err := fileInfo(filepath.Join(s.dir, d.File))
+		info, err := fileInfo(filepath.Join(d.dir, d.File))
 		if err != nil {
 			return nil, err
 		}
@@ -221,13 +280,19 @@ func (s *Seed) Apply(ctx context.Context, in *paperlesstest.Instance) error {
 func (s *Seed) upload(ctx context.Context, in *paperlesstest.Instance, d SeedDocument, ids map[string]map[string]int, fieldIDs map[string]int) (err error) {
 	name, contentType, data := d.File, "", []byte(d.Text)
 	if d.File == "" {
-		name, contentType = slug(d.Title)+".txt", "text/plain"
+		name, contentType = d.Filename, "text/plain"
+		if name == "" {
+			name = slug(d.Title) + ".txt"
+		}
 	} else {
 		var err error
-		if data, err = os.ReadFile(filepath.Join(s.dir, d.File)); err != nil {
+		if data, err = os.ReadFile(filepath.Join(d.dir, d.File)); err != nil {
 			return err
 		}
 		contentType = mime.TypeByExtension(filepath.Ext(d.File))
+		if strings.EqualFold(filepath.Ext(d.File), ".eml") {
+			contentType = "message/rfc822" // not in every system's table
+		}
 	}
 	fields := map[string][]string{"title": {d.Title}, "created": {d.Created}}
 	if d.Correspondent != "" {
@@ -249,6 +314,11 @@ func (s *Seed) upload(ctx context.Context, in *paperlesstest.Instance, d SeedDoc
 				_, err = send(ctx, in, http.MethodDelete, fmt.Sprintf("/api/documents/%d/", doc), nil)
 			}
 		}()
+	}
+	for _, n := range d.Notes {
+		if _, err := send(ctx, in, http.MethodPost, fmt.Sprintf("/api/documents/%d/notes/", doc), map[string]any{"note": n}); err != nil {
+			return fmt.Errorf("seed %s: note: %w", d.Title, err)
+		}
 	}
 	if len(d.CustomFields) == 0 {
 		return nil

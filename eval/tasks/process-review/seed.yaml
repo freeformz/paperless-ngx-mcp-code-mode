@@ -1,0 +1,15 @@
+# A scan that can't be classified with confidence: no sender, an
+# unclear form and an ambiguous date. It should be flagged, not guessed.
+tags: [Agent-Process, Review, Email]
+
+documents:
+  - title: scan0007
+    filename: scan0007.txt
+    created: 2025-06-12
+    tags: [Agent-Process]
+    text: |
+      Ref 4471
+      Re: your enquiry of last week
+      Amount 85.00
+      03/04/2025
+      [remainder of the page is illegible]

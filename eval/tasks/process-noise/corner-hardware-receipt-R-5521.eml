@@ -1,0 +1,41 @@
+From: Corner Hardware <receipts@cornerhardware.example>
+To: Alex Doe <alex@doe.example>
+Subject: Your Corner Hardware receipt R-5521
+Date: Sat, 07 Jun 2025 16:40:00 +0000
+Message-ID: <r-5521@cornerhardware.example>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="----=_Part_mix_eval"
+
+------=_Part_mix_eval
+Content-Type: multipart/related; boundary="----=_Part_rel_eval"
+
+------=_Part_rel_eval
+Content-Type: multipart/alternative; boundary="----=_Part_alt_eval"
+
+------=_Part_alt_eval
+Content-Type: text/plain; charset=utf-8
+
+Corner Hardware
+Receipt R-5521, 7 June 2025
+Garden hose, 25 m: EUR 29.90
+Total paid by card: EUR 29.90
+Thank you for shopping with us.
+------=_Part_alt_eval
+Content-Type: text/html; charset=utf-8
+
+<p><img src="cid:image001.png" alt="Corner Hardware"></p><p>Corner Hardware<br>Receipt R-5521, 7 June 2025</p><p>Garden hose, 25 m: EUR 29.90<br>Total paid by card: EUR 29.90</p><p>Thank you for shopping with us.</p>
+------=_Part_alt_eval--
+------=_Part_rel_eval
+Content-Type: image/png; name="image001.png"
+Content-Transfer-Encoding: base64
+Content-ID: <image001.png>
+Content-Disposition: inline; filename="image001.png"
+
+iVBORw0KGgoAAAANSUhEUgAAASwAAABkCAIAAACzY5qXAAAACXBIWXMAAAsTAAALEwEAmpwYAAAA
+6ElEQVR42u3TAQkAAAgEsU9iThObwxgiDJbg4DJdwKFIACYEEwImBBMCJgQTAiYEEwImBBMCJgQT
+AiYEEwImBBMCJgQTAiYEEwImBBMCJgQTAiYEEwImBBMCJgQTAiYEEwImBBMCJgQTAiYEEwImBBMC
+JgQTAiYEEwImBBMCJgQTAiYEEwImBBMCJgQTAiYEEwImBBMCJgQTAiYEEwImBBOCCVUAE4IJAROC
+CQETggkBE4IJAROCCQETggkBE4IJAROCCQETggkBE4IJAROCCQETggkBE4IJAROCCQETggkBE4IJ
+ARPCZwtH3f1k1qY2xQAAAABJRU5ErkJggg==
+------=_Part_rel_eval--
+------=_Part_mix_eval--

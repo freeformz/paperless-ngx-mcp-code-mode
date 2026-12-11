@@ -1,0 +1,15 @@
+preamble: ../processing-rules.md
+prompt: |
+  Process the queue now.
+tags: [write, processing, merge, custom-fields]
+writes: true
+services: [tika]
+timeout: 15m
+max_turns: 80
+queries:
+  merged: /api/documents/?title__iendswith=%28merged%29&fields=id,title,tags,custom_fields,correspondent
+  trash: /api/trash/?page_size=100
+  docs: /api/documents/?fields=id&page_size=100
+  tagsList: /api/tags/?page_size=100&fields=id,name
+  fields: /api/custom_fields/?page_size=100&fields=id,name
+  corrs: /api/correspondents/?page_size=100&fields=id,name

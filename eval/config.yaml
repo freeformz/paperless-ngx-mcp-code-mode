@@ -32,6 +32,17 @@ servers:
       PAPERLESS_MCP_DOWNLOAD_DIR: "{{.DownloadDir}}"
     write_env:
       PAPERLESS_MCP_POLICIES: NONE
+    tag_env:
+      # Example processing policy (#52): reads; edits to
+      # documents, notes, merges, new correspondents and document types;
+      # moving a document to the trash (documents_destroy and bulk_edit's
+      # delete both trash, not destroy). Refused: every other delete, and
+      # the trash's restore and empty, and a bulk edit of "all" documents.
+      processing:
+        PAPERLESS_MCP_POLICIES: |
+          processing|op.onlyReads || op.operationId in ["documents_partial_update", "documents_update", "documents_notes_create", "documents_destroy", "documents_merge", "bulk_edit", "correspondents_create", "document_types_create"]
+          bulk-edit|op.operationId != "bulk_edit" || body.method in ["delete", "add_tag", "remove_tag", "modify_tags", "set_correspondent", "set_document_type", "modify_custom_fields"]
+          bulk-edit-ids|op.operationId != "bulk_edit" || !("all" in body) || body.all == false
 
   # The one-tool-per-endpoint server this project is compared against. It has
   # no read-only mode or upload roots. Remove this entry once it's retired;
