@@ -375,7 +375,7 @@ Known so far, from the 3.5 schema:
 
 **Phase 0: Scaffold**
 - Go module (`cmd/paperless-ngx-mcp-code-mode`, `internal/*`), Makefile (build, install, test, test-coverage, vet, staticcheck, lint) and CI. Copy these from the existing repo. Go and staticcheck versions are pinned in `.mise.toml`.
-- `CLAUDE.md`.
+- `AGENTS.md`.
 - The `Config` struct in `internal/config`, parsed with caarlos0/env, with field types that validate themselves.
 - A `testdata/schema.json` fixture generated from the pinned release image (3.5.1, API version 10) with `make schema-fixture`, and `internal/paperlesstest`, which runs that image for integration tests.
 

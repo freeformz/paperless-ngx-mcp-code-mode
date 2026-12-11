@@ -43,7 +43,7 @@ go test ./internal/sandbox -run TestRunGlobalsGolden -update          # regenera
 go test ./internal/spec -run TestName   # run a single test
 ```
 
-The `smoke-test` skill (`.claude/skills/smoke-test`, started only by the user) builds the server and checks `search`, `describe` and `execute` against a live instance, under the default read-only policy.
+The `smoke-test` skill (`.omp/skills/smoke-test`, started only by the user) builds the server and checks `search`, `describe` and `execute` against a live instance, under the default read-only policy.
 
 ## Layout
 
