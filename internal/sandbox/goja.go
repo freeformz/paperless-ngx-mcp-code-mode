@@ -138,7 +138,7 @@ func (r *gojaRuntime) Run(parent context.Context, code string) (res *Result, err
 	}
 	res.Result, res.Truncated = out, truncated
 	if truncated {
-		res.Hint = fmt.Sprintf("The result was cut to fit %d bytes. Filter or aggregate in code and return less.", l.ResultMaxBytes)
+		res.Hint = fmt.Sprintf("The result was cut to fit %d bytes. Return fewer items, only the fields you need and excerpts of long text, or aggregate in code.", l.ResultMaxBytes)
 	}
 	return res, nil
 }

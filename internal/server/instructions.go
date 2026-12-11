@@ -8,6 +8,7 @@ Workflow: search for operations, describe one to get its TypeScript signature, t
 
 In execute code:
 - Return the value you want. Filter, join and aggregate in code rather than returning raw pages.
+- Results are cut at a size limit: return the fields you need and excerpts of long text (a document's content), not whole records.
 - Paginated lists return {count, next, previous, results}; iterate all with for await (const d of api.paginate("documents_list", params, {max})).
 - Uploads and bulk document edits queue a task and return its task_id; check it with api.tasks_list({task_id}).
 

@@ -338,10 +338,10 @@ A variable that is set but empty counts as unset.
 
 The server instructions string should be short, under about 300 tokens. It covers:
 - the workflow: search, then describe, then execute;
-- the conventions: return the value you want, filter and aggregate in code, and use paginate;
+- the conventions: return the value you want, filter and aggregate in code, return excerpts of long text (results are capped), and use paginate;
 - a few paperless gotchas that the spec doesn't express, such as `custom_field_query` syntax and the fact that bulk operations return task IDs.
 
-The instructions are `server.Instructions`, about 970 bytes; `TestBudget` fails them over 1,200. For now they include the `custom_field_query` syntax, checked against `CustomFieldQueryParser` in the 3.5.1 image, though only `documents_list` takes it.
+The instructions are `server.Instructions`, about 1,100 bytes; `TestBudget` fails them over 1,200. For now they include the `custom_field_query` syntax, checked against `CustomFieldQueryParser` in the 3.5.1 image, though only `documents_list` takes it.
 
 The ~15KB of instructions in the existing server is the anti-pattern to avoid. Gotchas that apply to a single operation belong in that operation's `describe` notes. They can come from a small curated overlay file embedded in the binary.
 
