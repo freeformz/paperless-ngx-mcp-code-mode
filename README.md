@@ -130,7 +130,7 @@ Mount only the directories you need, never your home directory or the Docker soc
 
 ### From source
 
-With Go 1.27.4 or newer:
+With Go 1.27.5 or newer:
 
 ```sh
 go install github.com/freeformz/paperless-ngx-mcp-code-mode/cmd/paperless-ngx-mcp-code-mode@latest

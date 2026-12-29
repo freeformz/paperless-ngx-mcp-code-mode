@@ -1,4 +1,4 @@
 [tools]
-go = "1.27.4"
+go = "1.27.5"
 staticcheck = "2026.2.2"
-goreleaser = "2.20.5"
+goreleaser = "2.20.7"
