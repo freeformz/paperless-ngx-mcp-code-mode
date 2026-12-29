@@ -18,6 +18,21 @@ coverage.out
 # Go
 vendor/
 
+# Accidental live configs and smoke-test output: they can hold tokens or instance data
+.env
+.env.*
+!.env.example
+.envrc
+.mcp.json
+claude_desktop_config.json
+.claude/
+.omp/*
+!.omp/skills/
+mise.local.toml
+.mise.local.toml
+responses.jsonl
+server.log
+
 # eval runs: raw transcripts and per-run results (eval/REPORT.md is the curated record)
 eval/results/
 dist/

@@ -257,7 +257,8 @@ func names(ts []*Task) []string {
 	return out
 }
 
-// The adapters' parsers, over synthetic event streams.
+// The adapters' parsers, over the event streams in testdata. Those are minimal, hand-written synthetic events that
+// follow each CLI's output format: they aren't recordings of a session, so the ids and numbers in them are made up.
 func TestClaudeEvents(t *testing.T) {
 	o := replay(t, "testdata/claude-stream.jsonl", &claudeAdapter{seen: map[string]bool{}})
 	want := Metrics{InputTokens: 1210, CachedInputTokens: 1000, OutputTokens: 50, ToolCalls: 2, Turns: 3, CostUSD: 0.0012}
@@ -288,8 +289,9 @@ func TestCodexEvents(t *testing.T) {
 
 func TestHermesEvents(t *testing.T) {
 	o := replay(t, "testdata/hermes-stream.jsonl", &hermesAdapter{})
-	if o.Error != "" || o.Answer == "" || o.Metrics.ToolCalls == 0 || o.Metrics.OtherToolCalls != 0 || o.Metrics.InputTokens == 0 {
-		t.Errorf("outcome = %+v", o)
+	replayed := Metrics{InputTokens: 400, CachedInputTokens: 300, OutputTokens: 20, ToolCalls: 2, Turns: 4}
+	if o.Error != "" || o.Answer != "11" || o.Metrics != replayed {
+		t.Errorf("outcome = %+v, want metrics %+v", o, replayed)
 	}
 	var bad Outcome
 	for _, line := range []string{

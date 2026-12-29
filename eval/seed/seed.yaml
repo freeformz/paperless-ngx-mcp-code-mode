@@ -14,7 +14,7 @@
 #   2024 from 2024.
 # - 19 documents have an Amount; only "Corner Hardware receipt (tools)" is
 #   over EUR 100. ACME Power's 2025 invoices total EUR 442.70.
-version: 2
+version: 3
 
 tags: [invoice, utilities, paid, receipt, tax, insurance]
 correspondents: [ACME Power, City Water, Northwind Telecom, Corner Hardware, Revenue Office, Contoso Insurance, First Harbor Bank, Harbor Properties]
