@@ -82,7 +82,13 @@ Unpack the archive and put `paperless-ngx-mcp-code-mode` where your MCP client c
 
 ### Claude Desktop (MCPB bundle)
 
-Each release also has a `.mcpb` bundle per platform, listed in `checksums.txt` too, which Claude Desktop installs directly. Use the matching `<os>_<arch>` on a supported Claude Desktop platform. The bundles are unsigned; check the checksum, and follow your administrator’s installation policy. A Linux build does not imply Claude Desktop support on Linux. Its install dialog asks for the URL and token, and optionally the call policies (read-only by default), the download directory and one upload directory. The other settings, and more than one upload directory, need a manual MCP configuration with the [environment variables](#configuration).
+Each release includes unsigned `.mcpb` bundles. Choose the matching `<os>_<arch>` and verify its SHA-256 against `checksums.txt` before opening it in Claude Desktop. Follow your administrator’s installation policy. Claude Desktop may warn that Anthropic hasn't verified the developer.
+
+1. Install the extension and enter the Paperless-ngx URL and API token. Leave the default read-only policy in place to start. The download directory and one upload directory are optional.
+2. Save and confirm the settings. If **Desktop extension** shows **Disabled**, switch it on.
+3. Check that **Paperless-ngx (code mode)** lists `search`, `describe` and `execute`.
+
+Installation and connection were tested in Claude Desktop on Apple silicon. **Claude Desktop on Windows is unverified.** A Linux bundle does not imply Claude Desktop support on Linux. For other settings or more than one upload directory, use a manual MCP configuration with the [environment variables](#configuration).
 
 ### Docker
 
