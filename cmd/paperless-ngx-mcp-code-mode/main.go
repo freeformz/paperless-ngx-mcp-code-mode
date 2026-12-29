@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"strings"
 	"syscall"
 	"time"
@@ -29,8 +30,27 @@ import (
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/spec"
 )
 
-// version is set at build time with -ldflags "-X main.version=...".
+// version is set at build time with -ldflags "-X main.version=...". Read it with buildVersion, which covers builds
+// that don't set it, such as go install.
 var version = "dev"
+
+// buildVersion is the version that --version and the MCP server report.
+func buildVersion() string {
+	info, ok := debug.ReadBuildInfo()
+	return resolveVersion(version, info, ok)
+}
+
+// resolveVersion returns the stamped version if there is one. Otherwise it returns the main module's version from the
+// Go build info, without its "v" (as stamped versions are), or "dev" when the build info has none.
+func resolveVersion(stamped string, info *debug.BuildInfo, ok bool) string {
+	if stamped != "" && stamped != "dev" {
+		return stamped
+	}
+	if !ok || info.Main.Version == "" || info.Main.Version == "(devel)" {
+		return "dev"
+	}
+	return strings.TrimPrefix(info.Main.Version, "v")
+}
 
 func main() {
 	if err := rootCmd().Execute(); err != nil {
@@ -46,7 +66,7 @@ func rootCmd() *cobra.Command {
 		Long: "paperless-ngx-mcp-code-mode is a code-mode MCP server for Paperless-ngx. " +
 			"It exposes the entire REST API through three tools: search, describe and execute.",
 	}
-	cmd.Version = version
+	cmd.Version = buildVersion()
 	cmd.AddCommand(mcpCmd())
 	return cmd
 }
@@ -184,7 +204,7 @@ func mcpCmd() *cobra.Command {
 
 			srv, err := server.New(server.Options{
 				Artifacts: artifacts,
-				Version:   version,
+				Version:   buildVersion(),
 				Policies:  cfg.Policies,
 				Runtime:   rt,
 				Limits:    limits,

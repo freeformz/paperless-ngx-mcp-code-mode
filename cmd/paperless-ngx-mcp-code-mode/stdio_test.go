@@ -133,14 +133,24 @@ func (mp *mcpProcess) send(msg any) {
 	}
 }
 
-func (mp *mcpProcess) initialize() {
+// initialize does the MCP handshake and returns the version the server reports.
+func (mp *mcpProcess) initialize() string {
 	mp.t.Helper()
-	mp.request("initialize", map[string]any{
+	res := mp.request("initialize", map[string]any{
 		"protocolVersion": "2025-06-18",
 		"capabilities":    map[string]any{},
 		"clientInfo":      map[string]any{"name": "test", "version": "0"},
 	})
 	mp.send(map[string]any{"jsonrpc": "2.0", "method": "notifications/initialized"})
+	var init struct {
+		ServerInfo struct {
+			Version string `json:"version"`
+		} `json:"serverInfo"`
+	}
+	if err := json.Unmarshal(res, &init); err != nil {
+		mp.t.Fatal(err)
+	}
+	return init.ServerInfo.Version
 }
 
 // wait waits for the process to exit and fails t unless it exits 0 with
@@ -168,7 +178,10 @@ func TestServeStdio(t *testing.T) {
 	cache := t.TempDir()
 
 	first := startMCP(t, p, cache)
-	first.initialize()
+	// The subprocess is this test binary, so its build info is this process's.
+	if got, want := first.initialize(), buildVersion(); got != want {
+		t.Errorf("MCP server version = %q, want %q", got, want)
+	}
 	res := first.request("tools/call", map[string]any{"name": "describe", "arguments": map[string]any{"operation": "documents_list"}})
 	var call struct {
 		IsError bool `json:"isError"`
