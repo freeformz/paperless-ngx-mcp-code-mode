@@ -77,7 +77,7 @@ The users are LLM agents: Claude, OpenAI and Google models, running in MCP clien
      - `isBinaryResponse`: a 2xx response whose content type isn't JSON, or whose schema is `{type: string, format: binary}`. The second rule catches `documents_download_retrieve`, `documents_preview_retrieve` and `documents_thumb_retrieve`, which declare `application/json`, without an overlay. At runtime, any 2xx response whose `Content-Type` is not JSON is also treated as binary.
      - `isPaginated`: the 2xx schema is a component with DRF's `count`, `next`, `previous` and `results` (an array).
    - Same-name path and query parameters are collapsed into one (see 5.4.1), with a warning.
-   - **Schema fixes:** before validating, `Build` corrects known mistakes in the paperless schema (`internal/spec/fixes.go`). Each fix links its upstream report, only applies while the mistake is present, and has a test that fails once the fixture no longer needs it.
+   - **Schema fixes:** before validating, `Build` corrects known mistakes in the paperless schema (`internal/spec/fixes.go`). Each fix links its upstream report, only applies while the mistake is present, and has a test checking which supported schemas need it (5.7).
 7. If drf-spectacular generates operationIds that collide or are missing, derive stable names from the method and path (`get_api_documents_id_notes`), and log a warning. This happens before validation, which rejects shared operationIds.
 8. **TypeScript declarations** (`spec.DTS`, golden file `testdata/golden/api.d.ts`), generated from the model at every startup:
    - each component is declared once by name, as an `interface` for an object with properties or a `type` alias for anything else;
@@ -87,7 +87,7 @@ The users are LLM agents: Claude, OpenAI and Google models, running in MCP clien
    - `spec.Renderer` renders one operation's signature or one schema with references inlined to a depth limit, named beyond it; `describe` uses it. `testdata/golden/signatures.txt` shows a few operations at depths 0 to 2.
    - A test parses the output with esbuild's TS loader. Nothing type-checks it.
 
-The schema endpoint sends no `ETag` or `Last-Modified` header (checked on 3.5.1), so conditional requests aren't possible; every startup downloads the full schema (about 700KB) and hashes the body.
+The schema endpoint sends no `ETag` or `Last-Modified` header (checked on 3.5.1), so conditional requests aren't possible; every startup downloads the full schema (about 770KB on 3.6.3) and hashes the body.
 
 The schema doesn't depend on the requesting user: an admin, a user with no permissions and an anonymous request all get byte-identical schemas (see `testdata/README.md`). It does depend on two instance settings:
 
@@ -98,12 +98,12 @@ The schema doesn't depend on the requesting user: an admin, a user with no permi
 
 Input: `{ query: string, limit?: number }`. Code mode, below, is deferred; if it is built, the input gains `code`, and exactly one of `query` or `code` is required.
 
-- **Query mode** (`internal/search`): a bleve index, built in memory at startup from the model rather than cached. With 3.5.1 it holds 372 documents and builds in about 20ms. A failure to build it fails startup.
+- **Query mode** (`internal/search`): a bleve index, built in memory at startup from the model rather than cached. With 3.6.3 it holds 409 documents and builds in about 20ms. A failure to build it fails startup.
   - **Operations** are indexed by: operationId, path segments, tags, parameter names, method verbs (GET as "get list retrieve", DELETE as "delete remove destroy", and so on), description, and, for the body and each 2xx response, the top-level field names (a paginated list unwrapped to its item type), the names of the components they are, and the string enum values of those fields and of the parameters, following one reference (so `bulk_edit` is found by `MethodEnum`'s `add_tag`). **Schemas** are indexed by name only, for `describe`'s suggestions.
   - Identifiers are split into words at `_`, `/`, punctuation, case changes and acronym ends (`AISuggestions` is "ai suggestions"). Each name field is indexed twice: stemmed with bleve's `en` analyzer for match queries, and lowercased only, with stop words kept, for fuzzy and prefix queries. Names weigh 3, parameters and verbs 2, the description 1.
   - Each query word is a disjunction of a match query, a fuzzy query (1 edit for 4 or 5 letters, 2 for 6 or more, first letter fixed, so a typo in the first letter or a transposition may miss) and a prefix query (3 letters or more). Operations matching every word come first, then those matching some. An exact operationId ranks first. Ties are broken by id.
   - Input: `{query, limit?}`. `limit` is 1 to 50, default 10. A query with no words, over 10 words or over 200 characters is an error; no hits is a normal result that suggests other words.
-  - Output is plain text, one operation per line, best first: `operationId METHOD path — description`, the description's first line cut to about 100 characters (no operation in 3.5.1 has a summary), then `[write]`, `[blocked]` (some call policy refuses every call of it) and `[deprecated]` where they apply. There is no score.
+  - Output is plain text, one operation per line, best first: `operationId METHOD path — description`, the description's first line cut to about 100 characters (no operation in 3.6.3 has a summary), then `[write]`, `[blocked]` (some call policy refuses every call of it) and `[deprecated]` where they apply. There is no score.
   - `testdata/golden/search.txt` holds the top 5 of a set of typical queries, and the test asserts each finds its expected operation in the top 3 ("add tag" → `bulk_edit` in the top 5).
 - **Code mode (deferred, #6 and #5):** to be built only if the evaluation shows agents need structural queries over the spec that query mode and `describe` can't answer. #5 decides between JS and CEL for it. As planned, JS runs in a sandbox using the *search* binding profile:
   - It gets a frozen, read-only `spec` global with the normalized model: `spec.operations` keyed by operationId, and `spec.schemas`.
@@ -115,7 +115,7 @@ Input: `{ query: string, limit?: number }`. Code mode, below, is deferred; if it
 ### 5.3 `describe` tool
 
 Input: `{ operation: string, depth?: integer }`.
-- `operation` is an operationId or a schema name, bare (`Document`) or as a reference (`#/components/schemas/Document`). An exact operationId wins; no operationId in 3.5.1 equals a schema name, and a test checks that. `DownloadedFile`, what binary operations return, can be described too.
+- `operation` is an operationId or a schema name, bare (`Document`) or as a reference (`#/components/schemas/Document`). An exact operationId wins; no operationId in 3.6.3 equals a schema name, and a test checks that. `DownloadedFile`, what binary operations return, can be described too.
 - `depth` (0 to 3, default 1) is how many levels of named types are inlined. For an operation it counts from the types of its params, body and result, so depth 0 names them all. For a schema it counts from its own properties, so depth 0 shows the properties and names their types.
 - Unknown or malformed arguments are errors (mcp-go's input-schema validation, with `additionalProperties: false`).
 
@@ -131,7 +131,7 @@ Output is plain text:
 
 Every failure is a tool result with `isError`, which the model sees, rather than a protocol error. A name that is neither an operation nor a schema is an error. The error suggests up to 5 close names from the search index (`server.Options.Suggest`): a fuzzy match of the whole name (2 edits) and of its words, over operationIds and schema names, so `documents_lst` suggests `documents_list` and `Documnet` suggests `Document`. What `search` and `describe` say of the policies comes from evaluating them at startup with `params` and `body` unknown (see "Call policies" in 5.4), so they agree with the binding. `describe` says why an allow-listed POST only reads: "Write method, but <reason> op.onlyReads is true for it, so the default policy allows it."
 
-There is no size cap: the output is the API's real surface. With 3.5.1, the largest outputs are `documents_list` at depth 0 (about 5.2KB, 114 query parameters, which depth doesn't change) and `SearchResult` at depths 1 to 3 (about 9.4KB, 15KB and 16.3KB). `TestDescribeEverything` logs them. `testdata/golden/describe.txt` shows a few operations and schemas at the default depth.
+There is no size cap: the output is the API's real surface. With 3.6.3, the largest outputs are `documents_list` at depth 0 (about 5.2KB, 114 query parameters, which depth doesn't change) and `SearchResult` at depths 1 to 3 (about 9.4KB, 15KB and 16.3KB). `TestDescribeEverything` logs them. `testdata/golden/describe.txt` shows a few operations and schemas at the default depth.
 
 ### 5.4 `execute` tool
 
@@ -160,7 +160,7 @@ Input: `{ code: string }`. The code is the body of an async function: top-level 
   - Files inside the download directory are always refused, so a script can't upload what it downloaded. Startup also fails when `PAPERLESS_MCP_DOWNLOAD_DIR` is set and it and an upload root contain one another; the default temporary download directory may sit inside a root such as `$TMPDIR`, and is only refused file by file.
   - The policies run before any file is touched. A path that is refused is a `ValidationError` naming the field, with one of a fixed set of reasons, never the operating system's error text: uploads are disabled (the variable is unset), must be an absolute path, is not inside `PAPERLESS_MCP_UPLOAD_DIRS`, is inside the download directory, not found, is not a regular file, or can't be read.
   - There is no size cap.
-- `NotSupportedError` (`operationId`, `reason`) remains for a binary field on an operation that doesn't take `multipart/form-data`, which paperless 3.5.1 has none of.
+- `NotSupportedError` (`operationId`, `reason`) remains for a binary field on an operation that doesn't take `multipart/form-data`, which paperless 3.6.3 has none of.
 
 #### 5.4.1 Call shape
 
@@ -185,7 +185,7 @@ Every operation is called as `api.<operationId>(params?, body?)` and returns a P
   - A call that a call policy refuses throws one `RefusedError` with `operationId`, `refusals` (each `{policy, message}`) and, when the arguments are also invalid, `problems` as in `ValidationError`.
   - What binary I/O doesn't support throws a `NotSupportedError` with `operationId` and `reason`, after validation and the call policies, so a refused or invalid call reports that first.
 
-The examples below use real operationIds from the paperless-ngx 3.5 schema.
+The examples below use real operationIds from the paperless-ngx 3.5.1 and 3.6.3 schemas.
 
 ```js
 // GET /api/documents/?title__icontains=invoice&tags__id__all=3,7&page_size=25
@@ -356,18 +356,20 @@ The ~15KB of instructions in the existing server is the anti-pattern to avoid. G
 The live schema is the source of truth. Wherever the schema disagrees with how paperless-ngx actually behaves, we **report it upstream** to [paperless-ngx](https://github.com/paperless-ngx/paperless-ngx): an issue, and a PR where the fix is clear (usually `extend_schema` or serializer annotations in `src/documents/schema.py` or the views).
 
 - Before filing, reproduce the mismatch against the current `dev` branch, and search for existing issues.
-- Any workaround in the curated overlay, or any special case in the code, must have a comment linking the upstream issue or PR. That way it can be removed once the fix ships and the schema hash changes.
+- Any workaround in the curated overlay, or any special case in the code, must have a comment linking the upstream issue or PR. Remove it once no supported release needs it.
 - Each mismatch is tracked in this repo's project with the **Upstream** phase.
 - paperless-ngx limits new issues to collaborators. When filing isn't possible, the report is drafted in a tracking issue here, written to their bug template, and the workaround links that issue until an upstream one exists.
 
-Known so far, from the 3.5 schema:
+Integration and golden tests use 3.6.3 (API 10). We still support 3.5.1 (also API 10). `TestSchemaFixes` checks the raw and normalized schemas for both releases, using `testdata/schema-3.5.1.json` for the older cases. Operation names and types follow the live schema, not the pinned fixture: for example, 3.6.3 calls the social account provider operation `profile_social_account_providers_list` rather than `profile_social_account_providers_retrieve` and restricts `retrieve_log.id` to an enum.
+
+Known issues:
 - `documents_download_retrieve`, `documents_preview_retrieve` and `documents_thumb_retrieve` declare an `application/json` 2xx response, although they return file bytes. Their schema is `{type: string, format: binary}`, so `isBinaryResponse` is still right without a workaround.
 - The `documents_notes_*` operations declare `id` as both a path parameter and a query parameter.
-- Several views' docstrings describe their implementation, not the operation, and drf-spectacular publishes them as the description of every operation of the view: "Mixin to add document count to queryset…" (28 operations), "Pass a user object to serializer" (22), "Prefetch Django-Guardian permissions…" (13) and "Build a children map once…" (`tags_list`). `internalDocstrings` in `internal/spec/fixes.go` drops them at `Build`, so they neither show in `describe` nor skew search; `TestDocFixesStillNeeded` fails once the fixture lacks one. Upstream: [paperless-ngx#14973](https://github.com/paperless-ngx/paperless-ngx/issues/14973).
-- `fields` on `documents_list` and `documents_retrieve` is declared as an array with the default `explode: true` (repeated keys), but the view reads one comma-joined value: `?fields=id&fields=title` returns only `title`. `internal/spec/fixes.go` sets `explode: false`; `TestSchemaFixesStillNeeded` fails once the fixture is fixed. Tracked in [#1](https://github.com/freeformz/paperless-ngx-mcp-code-mode/issues/1), to file upstream.
+- In 3.5.1 several views' docstrings describe their implementation, not the operation, and drf-spectacular publishes them as the description of every operation of the view: "Mixin to add document count to queryset…" (28 operations), "Pass a user object to serializer" (22), "Prefetch Django-Guardian permissions…" (13) and "Build a children map once…" (`tags_list`). `internalDocstrings` in `internal/spec/fixes.go` drops them at `Build`, so they neither show in `describe` nor skew search; 3.6.3 no longer publishes them. Upstream: [paperless-ngx#14973](https://github.com/paperless-ngx/paperless-ngx/issues/14973).
+- `fields` on `documents_list` and `documents_retrieve` is declared as an array with the default `explode: true` (repeated keys), but the view reads one comma-joined value: `?fields=id&fields=title` returns only `title`. `internal/spec/fixes.go` sets `explode: false`; `TestSchemaFixes` checks that both versions still need it. Tracked in [#1](https://github.com/freeformz/paperless-ngx-mcp-code-mode/issues/1), to file upstream.
 - Not a schema mismatch, but reported the same way: `tags__id__all`, `tags__id__in` and `tags__id__none` (paperless's `ObjectFilter`) ignore a value list with a non-integer in it and return every document, where the other id filters return 400. The binding's strict integer checks stop this before sending. Tracked in [#2](https://github.com/freeformz/paperless-ngx-mcp-code-mode/issues/2), to file upstream.
-- `trash_list` and `trash_create` declare no response body, but `GET /api/trash/` returns a paginated list of documents and `POST` returns `{result, doc_ids}`, so `api.paginate("trash_list")` was refused and both returned `Promise<void>`. `internal/spec/fixes.go` gives them those responses; `TestSchemaFixesStillNeeded` fails once the fixture declares them. Fixed upstream after 3.5.1: [paperless-ngx#14916](https://github.com/paperless-ngx/paperless-ngx/pull/14916).
-- `MailRuleRequest.action_parameter` and `PatchedMailRuleRequest.action_parameter` have `minLength: 1` and `default: ""`, which makes the document invalid. The serializer lacks `allow_blank=True`, so the API rejects `""` although it returns `""` for a rule created without the field (reproduced on `dev`). `internal/spec/fixes.go` drops the `minLength`. Upstream: [paperless-ngx#14961](https://github.com/paperless-ngx/paperless-ngx/issues/14961).
+- In 3.5.1 `trash_list` and `trash_create` declare no response body, but `GET /api/trash/` returns a paginated list of documents and `POST` returns `{result, doc_ids}`, so `api.paginate("trash_list")` was refused and both returned `Promise<void>`. `internal/spec/fixes.go` gives them those responses. In 3.6.3 we use the declared `PaginatedDocumentList` and `TrashActionResult` instead: [paperless-ngx#14916](https://github.com/paperless-ngx/paperless-ngx/pull/14916).
+- In 3.5.1 `MailRuleRequest.action_parameter` and `PatchedMailRuleRequest.action_parameter` have `minLength: 1` and `default: ""`, which makes the document invalid. The serializer lacks `allow_blank=True`, so the API rejects `""` although it returns `""` for a rule created without the field (reproduced on `dev`). `internal/spec/fixes.go` drops the `minLength`. The 3.6.3 schema already omits it. Upstream: [paperless-ngx#14961](https://github.com/paperless-ngx/paperless-ngx/issues/14961).
 
 ## 6. Non-functional requirements
 
@@ -383,7 +385,7 @@ Known so far, from the 3.5 schema:
 - Go module (`cmd/paperless-ngx-mcp-code-mode`, `internal/*`), Makefile (build, install, test, test-coverage, vet, staticcheck, lint) and CI. Copy these from the existing repo. Go and staticcheck versions are pinned in `.mise.toml`.
 - `AGENTS.md`.
 - The `Config` struct in `internal/config`, parsed with caarlos0/env, with field types that validate themselves.
-- A `testdata/schema.json` fixture generated from the pinned release image (3.5.1, API version 10) with `make schema-fixture`, and `internal/paperlesstest`, which runs that image for integration tests.
+- A `testdata/schema.json` fixture generated from the pinned release image (3.6.3, API version 10) with `make schema-fixture`, and `internal/paperlesstest`, which runs that image for integration tests.
 
 **Phase 1: Spec, cache and `describe`**
 - Fetch the schema at startup and fail fast if that fails.
@@ -435,7 +437,7 @@ Exit: end-to-end scripts against the real image, plus a manual smoke test agains
 | The schema may differ by user or permissions | Checked on 3.5.1: it doesn't (admin, no-permission user and anonymous are byte-identical). The cache is keyed by schema hash anyway. |
 | Size of binary and dependencies (bleve, esbuild, goja) | Not a priority. Check for surprises only when the dependencies land. |
 | Models may not know paperless semantics, even with the spec | Short per-operation notes from the overlay. The phase 5 evaluation (`eval/REPORT.md`) found no failure that needed one; the nearest candidate is the workflow trigger types. |
-| How large typical `describe` output is for big serializers (Document, Workflow) | Depth-limited inlining, default depth 1, no cap (see 5.3). `testdata/golden/signatures.txt` shows depths 0 to 2: depth 1 inlines `Document` (about 2.5KB for `documents_partial_update`). The largest outputs are `documents_list` (5.2KB at any depth) and `SearchResult` (9.4KB at depth 1). The whole `api.d.ts` is about 134KB for 3.5.1, and is never sent whole. Revisit with usage data. |
+| How large typical `describe` output is for big serializers (Document, Workflow) | Depth-limited inlining, default depth 1, no cap (see 5.3). `testdata/golden/signatures.txt` shows depths 0 to 2: depth 1 inlines `Document` (about 2.5KB for `documents_partial_update`). The largest outputs are `documents_list` (5.2KB at any depth) and `SearchResult` (9.4KB at depth 1). The whole `api.d.ts` is about 145KB for 3.6.3, and is never sent whole. Revisit with usage data. |
 | POST operations that only read | Settled: an explicit allow-list by operationId (5.4). |
 | The spec misdeclares some response content types (for example downloads declared as JSON) | Their schemas say `format: binary`, which `isBinaryResponse` uses; also detect binary responses from the `Content-Type` at runtime. Report upstream (5.7). |
 | Ergonomics of the positional `(params, body)` call shape for models | Kept: in the phase 5 evaluation no run confused `params` and `body` (`eval/REPORT.md`). The alternative was a single object with a reserved `body` key. |

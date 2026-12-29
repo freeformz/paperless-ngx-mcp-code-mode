@@ -849,7 +849,7 @@
           "in": "path",
           "required": true,
           "schema": {
-            "type": "string"
+            "type": "integer"
           }
         }
       ],
@@ -3018,6 +3018,89 @@
       "isPaginated": false
     },
     {
+      "operationId": "documents_run_zone_ocr",
+      "method": "POST",
+      "path": "/api/documents/{id}/run-zone-ocr/",
+      "tags": [
+        "documents"
+      ],
+      "description": "Queue zone-based OCR extraction on this document, with the given\ntemplate or with every template that matches it. The file version\ngiven by the version parameter is run when it is not the root\ndocument. Responds with the task id, or skipped when no template\napplies.",
+      "params": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "description": "A unique integer value identifying this document.",
+          "schema": {
+            "type": "integer"
+          }
+        },
+        {
+          "name": "version",
+          "in": "query",
+          "description": "File version ID. Defaults to the latest version.",
+          "schema": {
+            "type": "integer"
+          }
+        }
+      ],
+      "body": {
+        "contentTypes": [
+          "application/json",
+          "application/x-www-form-urlencoded",
+          "multipart/form-data"
+        ],
+        "schema": {
+          "ref": "RunZoneOcrRequest"
+        }
+      },
+      "responses": [
+        {
+          "status": "200",
+          "contentType": "application/json",
+          "schema": {
+            "ref": "RunZoneOcrResponse"
+          }
+        },
+        {
+          "status": "404",
+          "contentType": "application/json"
+        }
+      ],
+      "isWrite": true,
+      "isBinaryResponse": false,
+      "isPaginated": false
+    },
+    {
+      "operationId": "documents_run_zone_ocr_bulk",
+      "method": "POST",
+      "path": "/api/documents/run_zone_ocr/",
+      "tags": [
+        "documents"
+      ],
+      "description": "Run OCR template zone extraction on selected documents",
+      "body": {
+        "contentTypes": [
+          "application/json"
+        ],
+        "schema": {
+          "ref": "RunZoneOcrDocumentsRequest"
+        }
+      },
+      "responses": [
+        {
+          "status": "200",
+          "contentType": "application/json",
+          "schema": {
+            "ref": "RunZoneOcrDocumentsResult"
+          }
+        }
+      ],
+      "isWrite": true,
+      "isBinaryResponse": false,
+      "isPaginated": false
+    },
+    {
       "operationId": "documents_selection_data_create",
       "method": "POST",
       "path": "/api/documents/selection_data/",
@@ -4075,13 +4158,349 @@
       "tags": [
         "oauth"
       ],
-      "description": "Callback view for OAuth2 authentication",
+      "description": "Callback view for OAuth2 authentication. Redirects back to the frontend, with the outcome in the query string",
+      "params": [
+        {
+          "name": "code",
+          "in": "query",
+          "required": true,
+          "description": "Authorization code returned by the OAuth provider",
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        {
+          "name": "scope",
+          "in": "query",
+          "description": "Granted scopes, sent by Gmail but not by Outlook",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "state",
+          "in": "query",
+          "required": true,
+          "description": "State value, must match the one stored in the session",
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ],
       "responses": [
         {
-          "status": "200"
+          "status": "302"
+        },
+        {
+          "status": "400",
+          "contentType": "text/html"
         }
       ],
       "isWrite": false,
+      "isBinaryResponse": false,
+      "isPaginated": false
+    },
+    {
+      "operationId": "ocr_templates_create",
+      "method": "POST",
+      "path": "/api/ocr_templates/",
+      "tags": [
+        "ocr_templates"
+      ],
+      "description": "CRUD for OCR templates with zone definitions.",
+      "body": {
+        "required": true,
+        "contentTypes": [
+          "application/json",
+          "application/x-www-form-urlencoded",
+          "multipart/form-data"
+        ],
+        "schema": {
+          "ref": "OcrTemplateRequest"
+        }
+      },
+      "responses": [
+        {
+          "status": "201",
+          "contentType": "application/json",
+          "schema": {
+            "ref": "OcrTemplate"
+          }
+        }
+      ],
+      "isWrite": true,
+      "isBinaryResponse": false,
+      "isPaginated": false
+    },
+    {
+      "operationId": "ocr_templates_destroy",
+      "method": "DELETE",
+      "path": "/api/ocr_templates/{id}/",
+      "tags": [
+        "ocr_templates"
+      ],
+      "description": "CRUD for OCR templates with zone definitions.",
+      "params": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "description": "A unique integer value identifying this OCR template.",
+          "schema": {
+            "type": "integer"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "204"
+        }
+      ],
+      "isWrite": true,
+      "isBinaryResponse": false,
+      "isPaginated": false
+    },
+    {
+      "operationId": "ocr_templates_document_page_image_retrieve",
+      "method": "GET",
+      "path": "/api/ocr_templates/document-page-image/{doc_id}/{page}/",
+      "tags": [
+        "ocr_templates"
+      ],
+      "description": "Render a page for the template editor's zone overlay. The page in the URL is\n1-based, like a zone's page.",
+      "params": [
+        {
+          "name": "doc_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer"
+          }
+        },
+        {
+          "name": "page",
+          "in": "path",
+          "required": true,
+          "description": "1-based page number",
+          "schema": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "contentType": "image/jpeg",
+          "schema": {
+            "type": "string",
+            "format": "binary"
+          }
+        }
+      ],
+      "isWrite": false,
+      "isBinaryResponse": true,
+      "isPaginated": false
+    },
+    {
+      "operationId": "ocr_templates_list",
+      "method": "GET",
+      "path": "/api/ocr_templates/",
+      "tags": [
+        "ocr_templates"
+      ],
+      "description": "CRUD for OCR templates with zone definitions.",
+      "params": [
+        {
+          "name": "ordering",
+          "in": "query",
+          "description": "Which field to use when ordering the results.",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "page",
+          "in": "query",
+          "description": "A page number within the paginated result set.",
+          "schema": {
+            "type": "integer"
+          }
+        },
+        {
+          "name": "page_size",
+          "in": "query",
+          "description": "Number of results to return per page.",
+          "schema": {
+            "type": "integer"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "contentType": "application/json",
+          "schema": {
+            "ref": "PaginatedOcrTemplateList"
+          }
+        }
+      ],
+      "isWrite": false,
+      "isBinaryResponse": false,
+      "isPaginated": true
+    },
+    {
+      "operationId": "ocr_templates_partial_update",
+      "method": "PATCH",
+      "path": "/api/ocr_templates/{id}/",
+      "tags": [
+        "ocr_templates"
+      ],
+      "description": "CRUD for OCR templates with zone definitions.",
+      "params": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "description": "A unique integer value identifying this OCR template.",
+          "schema": {
+            "type": "integer"
+          }
+        }
+      ],
+      "body": {
+        "contentTypes": [
+          "application/json",
+          "application/x-www-form-urlencoded",
+          "multipart/form-data"
+        ],
+        "schema": {
+          "ref": "PatchedOcrTemplateRequest"
+        }
+      },
+      "responses": [
+        {
+          "status": "200",
+          "contentType": "application/json",
+          "schema": {
+            "ref": "OcrTemplate"
+          }
+        }
+      ],
+      "isWrite": true,
+      "isBinaryResponse": false,
+      "isPaginated": false
+    },
+    {
+      "operationId": "ocr_templates_retrieve",
+      "method": "GET",
+      "path": "/api/ocr_templates/{id}/",
+      "tags": [
+        "ocr_templates"
+      ],
+      "description": "CRUD for OCR templates with zone definitions.",
+      "params": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "description": "A unique integer value identifying this OCR template.",
+          "schema": {
+            "type": "integer"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "contentType": "application/json",
+          "schema": {
+            "ref": "OcrTemplate"
+          }
+        }
+      ],
+      "isWrite": false,
+      "isBinaryResponse": false,
+      "isPaginated": false
+    },
+    {
+      "operationId": "ocr_templates_test_zone_create",
+      "method": "POST",
+      "path": "/api/ocr_templates/test-zone/",
+      "tags": [
+        "ocr_templates"
+      ],
+      "description": "Extract an ad-hoc zone without changing the document.",
+      "body": {
+        "required": true,
+        "contentTypes": [
+          "application/json",
+          "application/x-www-form-urlencoded",
+          "multipart/form-data"
+        ],
+        "schema": {
+          "ref": "OcrTemplateTestRequest"
+        }
+      },
+      "responses": [
+        {
+          "status": "200",
+          "contentType": "application/json",
+          "schema": {
+            "ref": "OcrTemplateTestResult"
+          }
+        },
+        {
+          "status": "404",
+          "contentType": "application/json"
+        }
+      ],
+      "isWrite": true,
+      "isBinaryResponse": false,
+      "isPaginated": false
+    },
+    {
+      "operationId": "ocr_templates_update",
+      "method": "PUT",
+      "path": "/api/ocr_templates/{id}/",
+      "tags": [
+        "ocr_templates"
+      ],
+      "description": "CRUD for OCR templates with zone definitions.",
+      "params": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "description": "A unique integer value identifying this OCR template.",
+          "schema": {
+            "type": "integer"
+          }
+        }
+      ],
+      "body": {
+        "required": true,
+        "contentTypes": [
+          "application/json",
+          "application/x-www-form-urlencoded",
+          "multipart/form-data"
+        ],
+        "schema": {
+          "ref": "OcrTemplateRequest"
+        }
+      },
+      "responses": [
+        {
+          "status": "200",
+          "contentType": "application/json",
+          "schema": {
+            "ref": "OcrTemplate"
+          }
+        }
+      ],
+      "isWrite": true,
       "isBinaryResponse": false,
       "isPaginated": false
     },
@@ -4329,7 +4748,7 @@
       "isPaginated": false
     },
     {
-      "operationId": "profile_social_account_providers_retrieve",
+      "operationId": "profile_social_account_providers_list",
       "method": "GET",
       "path": "/api/profile/social_account_providers/",
       "tags": [
@@ -4341,8 +4760,10 @@
           "status": "200",
           "contentType": "application/json",
           "schema": {
-            "type": "object",
-            "additionalProperties": {}
+            "type": "array",
+            "items": {
+              "ref": "SocialAccountProvider"
+            }
           }
         }
       ],
@@ -4383,8 +4804,7 @@
           "status": "200",
           "contentType": "application/json",
           "schema": {
-            "type": "object",
-            "additionalProperties": {}
+            "ref": "TotpActivation"
           }
         }
       ],
@@ -4424,14 +4844,50 @@
       "tags": [
         "profile"
       ],
-      "description": "Generates a new TOTP secret and returns the URL and SVG",
+      "description": "Generate a new TOTP secret, its otpauth URL and a QR code",
       "responses": [
         {
           "status": "200",
           "contentType": "application/json",
           "schema": {
-            "type": "object",
-            "additionalProperties": {}
+            "ref": "TotpSetup"
+          }
+        }
+      ],
+      "isWrite": false,
+      "isBinaryResponse": false,
+      "isPaginated": false
+    },
+    {
+      "operationId": "release_notes_retrieve",
+      "method": "GET",
+      "path": "/api/release_notes/",
+      "tags": [
+        "release_notes"
+      ],
+      "description": "Get release notes from GitHub for releases newer than `since`, up to and including `until` (default: the running version). Without `since`, only the `until` version's notes are returned.",
+      "params": [
+        {
+          "name": "since",
+          "in": "query",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "until",
+          "in": "query",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "contentType": "application/json",
+          "schema": {
+            "ref": "ReleaseNotes"
           }
         }
       ],
@@ -4452,8 +4908,7 @@
           "status": "200",
           "contentType": "application/json",
           "schema": {
-            "type": "object",
-            "additionalProperties": {}
+            "ref": "RemoteVersion"
           }
         }
       ],
@@ -4475,7 +4930,12 @@
           "in": "path",
           "required": true,
           "schema": {
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "celery",
+              "mail",
+              "paperless"
+            ]
           }
         },
         {
@@ -5546,8 +6006,7 @@
           "status": "200",
           "contentType": "application/json",
           "schema": {
-            "type": "object",
-            "additionalProperties": {}
+            "ref": "Statistics"
           }
         }
       ],
@@ -6809,6 +7268,7 @@
       "tags": [
         "trash"
       ],
+      "description": "Restore documents from the trash, or delete them permanently",
       "body": {
         "required": true,
         "contentTypes": [
@@ -6825,22 +7285,7 @@
           "status": "200",
           "contentType": "application/json",
           "schema": {
-            "type": "object",
-            "properties": {
-              "doc_ids": {
-                "type": "array",
-                "items": {
-                  "type": "integer"
-                }
-              },
-              "result": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "result",
-              "doc_ids"
-            ]
+            "ref": "TrashActionResult"
           }
         }
       ],
@@ -6855,6 +7300,7 @@
       "tags": [
         "trash"
       ],
+      "description": "List the documents in the trash",
       "params": [
         {
           "name": "page",
@@ -9966,6 +10412,10 @@
         "is_root": {
           "type": "boolean"
         },
+        "version_index": {
+          "type": "integer",
+          "nullable": true
+        },
         "version_label": {
           "type": "string",
           "nullable": true
@@ -9974,7 +10424,8 @@
       "required": [
         "added",
         "id",
-        "is_root"
+        "is_root",
+        "version_index"
       ]
     },
     "DocumentVersionRequest": {
@@ -11006,6 +11457,21 @@
         "unapplied_migrations"
       ]
     },
+    "MimeTypeCount": {
+      "type": "object",
+      "properties": {
+        "mime_type": {
+          "type": "string"
+        },
+        "mime_type_count": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "mime_type",
+        "mime_type_count"
+      ]
+    },
     "ModeEnum": {
       "type": "string",
       "description": "* `auto` - auto\n* `force` - force\n* `redo` - redo\n* `off` - off",
@@ -11097,6 +11563,508 @@
         "correspondents",
         "document_types",
         "storage_paths"
+      ]
+    },
+    "OcrError": {
+      "type": "object",
+      "description": "The body of an error response from the OCR template actions.",
+      "properties": {
+        "error": {
+          "type": "string",
+          "readOnly": true
+        }
+      },
+      "required": [
+        "error"
+      ]
+    },
+    "OcrTemplate": {
+      "type": "object",
+      "properties": {
+        "combine_formats": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "created": {
+          "type": "string",
+          "format": "date-time",
+          "readOnly": true
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "integer",
+          "readOnly": true
+        },
+        "is_insensitive": {
+          "type": "boolean"
+        },
+        "match": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "matching_algorithm": {
+          "ref": "WorkflowTriggerMatchingAlgorithmEnum",
+          "minimum": 0,
+          "maximum": 9223372036854776000
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "owner": {
+          "type": "integer",
+          "nullable": true
+        },
+        "sample_document": {
+          "type": "integer",
+          "nullable": true,
+          "description": "Document used for previewing zones in the editor"
+        },
+        "source_height": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Height of the image the zones were drawn on (px)",
+          "minimum": 1,
+          "maximum": 9223372036854776000
+        },
+        "source_width": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Width of the image the zones were drawn on (px)",
+          "minimum": 1,
+          "maximum": 9223372036854776000
+        },
+        "updated": {
+          "type": "string",
+          "format": "date-time",
+          "readOnly": true
+        },
+        "user_can_change": {
+          "type": "boolean",
+          "readOnly": true
+        },
+        "zones": {
+          "type": "array",
+          "items": {
+            "ref": "OcrTemplateZone"
+          }
+        }
+      },
+      "required": [
+        "created",
+        "id",
+        "name",
+        "source_height",
+        "source_width",
+        "updated",
+        "user_can_change"
+      ]
+    },
+    "OcrTemplateRequest": {
+      "type": "object",
+      "properties": {
+        "combine_formats": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "is_insensitive": {
+          "type": "boolean"
+        },
+        "match": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "matching_algorithm": {
+          "ref": "WorkflowTriggerMatchingAlgorithmEnum",
+          "minimum": 0,
+          "maximum": 9223372036854776000
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "owner": {
+          "type": "integer",
+          "nullable": true
+        },
+        "sample_document": {
+          "type": "integer",
+          "nullable": true,
+          "description": "Document used for previewing zones in the editor"
+        },
+        "set_permissions": {
+          "ref": "SetPermissionsRequest",
+          "writeOnly": true
+        },
+        "source_height": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Height of the image the zones were drawn on (px)",
+          "minimum": 1,
+          "maximum": 9223372036854776000
+        },
+        "source_width": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Width of the image the zones were drawn on (px)",
+          "minimum": 1,
+          "maximum": 9223372036854776000
+        },
+        "zones": {
+          "type": "array",
+          "items": {
+            "ref": "OcrTemplateZoneRequest"
+          }
+        }
+      },
+      "required": [
+        "name",
+        "source_height",
+        "source_width"
+      ]
+    },
+    "OcrTemplateTestRequest": {
+      "type": "object",
+      "properties": {
+        "document": {
+          "type": "integer"
+        },
+        "zone": {
+          "ref": "OcrTemplateZoneTestRequest"
+        }
+      },
+      "required": [
+        "document",
+        "zone"
+      ]
+    },
+    "OcrTemplateTestResult": {
+      "type": "object",
+      "description": "The extraction preview returned for an ad-hoc zone.",
+      "properties": {
+        "raw_text": {
+          "type": "string",
+          "nullable": true,
+          "readOnly": true
+        },
+        "regex": {
+          "type": "string",
+          "nullable": true,
+          "readOnly": true
+        },
+        "regex_match": {
+          "type": "boolean",
+          "nullable": true,
+          "readOnly": true,
+          "description": "Whether the value fully matches the regex, or null when not checked."
+        },
+        "value": {
+          "type": "string",
+          "nullable": true,
+          "readOnly": true
+        }
+      },
+      "required": [
+        "raw_text",
+        "regex",
+        "regex_match",
+        "value"
+      ]
+    },
+    "OcrTemplateZone": {
+      "type": "object",
+      "properties": {
+        "custom_field": {
+          "type": "integer",
+          "nullable": true,
+          "description": "Target custom field (only used when target is 'custom_field')"
+        },
+        "date_format": {
+          "type": "string",
+          "description": "Python strptime format for the 'Parse date' transform (e.g. %d.%m.%Y). Blank = auto-detect.",
+          "maxLength": 64
+        },
+        "height": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Zone height (px)",
+          "minimum": 1,
+          "maximum": 9223372036854776000
+        },
+        "id": {
+          "type": "integer",
+          "readOnly": true
+        },
+        "name": {
+          "type": "string",
+          "description": "Descriptive name for this zone (e.g. 'Invoice Number')",
+          "maxLength": 128
+        },
+        "ocr_language": {
+          "type": "string",
+          "description": "Tesseract language code(s), e.g. 'deu+eng'",
+          "maxLength": 32
+        },
+        "order": {
+          "type": "integer",
+          "format": "int64",
+          "minimum": 0,
+          "maximum": 9223372036854776000
+        },
+        "page": {
+          "type": "integer",
+          "format": "int64",
+          "nullable": true,
+          "description": "Page (1 = first, -1 = last; blank = first page)",
+          "minimum": -9223372036854776000,
+          "maximum": 9223372036854776000
+        },
+        "target": {
+          "ref": "TargetEnum",
+          "description": "Where the extracted value is written: a custom field, or a built-in document field (title, ASN, created date)\n\n* `custom_field` - Custom field\n* `title` - Title\n* `asn` - Archive serial number\n* `created` - Date created"
+        },
+        "transform": {
+          "ref": "TransformEnum"
+        },
+        "validation_regex": {
+          "type": "string",
+          "description": "Optional regex pattern. Extracted text is only accepted if it fully matches.",
+          "maxLength": 256
+        },
+        "width": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Zone width (px)",
+          "minimum": 1,
+          "maximum": 9223372036854776000
+        },
+        "x": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Left edge (px)",
+          "minimum": 0,
+          "maximum": 9223372036854776000
+        },
+        "y": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Top edge (px)",
+          "minimum": 0,
+          "maximum": 9223372036854776000
+        },
+        "zone_source_height": {
+          "type": "integer",
+          "format": "int64",
+          "nullable": true,
+          "description": "Height of the page image this zone was drawn on (px). Falls back to template source_height if unset.",
+          "minimum": 0,
+          "maximum": 9223372036854776000
+        },
+        "zone_source_width": {
+          "type": "integer",
+          "format": "int64",
+          "nullable": true,
+          "description": "Width of the page image this zone was drawn on (px). Falls back to template source_width if unset.",
+          "minimum": 0,
+          "maximum": 9223372036854776000
+        }
+      },
+      "required": [
+        "height",
+        "id",
+        "name",
+        "width",
+        "x",
+        "y"
+      ]
+    },
+    "OcrTemplateZoneRequest": {
+      "type": "object",
+      "properties": {
+        "custom_field": {
+          "type": "integer",
+          "nullable": true,
+          "description": "Target custom field (only used when target is 'custom_field')"
+        },
+        "date_format": {
+          "type": "string",
+          "description": "Python strptime format for the 'Parse date' transform (e.g. %d.%m.%Y). Blank = auto-detect.",
+          "maxLength": 64
+        },
+        "height": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Zone height (px)",
+          "minimum": 1,
+          "maximum": 9223372036854776000
+        },
+        "name": {
+          "type": "string",
+          "description": "Descriptive name for this zone (e.g. 'Invoice Number')",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "ocr_language": {
+          "type": "string",
+          "description": "Tesseract language code(s), e.g. 'deu+eng'",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "order": {
+          "type": "integer",
+          "format": "int64",
+          "minimum": 0,
+          "maximum": 9223372036854776000
+        },
+        "page": {
+          "type": "integer",
+          "format": "int64",
+          "nullable": true,
+          "description": "Page (1 = first, -1 = last; blank = first page)",
+          "minimum": -9223372036854776000,
+          "maximum": 9223372036854776000
+        },
+        "target": {
+          "ref": "TargetEnum",
+          "description": "Where the extracted value is written: a custom field, or a built-in document field (title, ASN, created date)\n\n* `custom_field` - Custom field\n* `title` - Title\n* `asn` - Archive serial number\n* `created` - Date created"
+        },
+        "transform": {
+          "ref": "TransformEnum"
+        },
+        "validation_regex": {
+          "type": "string",
+          "description": "Optional regex pattern. Extracted text is only accepted if it fully matches.",
+          "maxLength": 256
+        },
+        "width": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Zone width (px)",
+          "minimum": 1,
+          "maximum": 9223372036854776000
+        },
+        "x": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Left edge (px)",
+          "minimum": 0,
+          "maximum": 9223372036854776000
+        },
+        "y": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Top edge (px)",
+          "minimum": 0,
+          "maximum": 9223372036854776000
+        },
+        "zone_source_height": {
+          "type": "integer",
+          "format": "int64",
+          "nullable": true,
+          "description": "Height of the page image this zone was drawn on (px). Falls back to template source_height if unset.",
+          "minimum": 0,
+          "maximum": 9223372036854776000
+        },
+        "zone_source_width": {
+          "type": "integer",
+          "format": "int64",
+          "nullable": true,
+          "description": "Width of the page image this zone was drawn on (px). Falls back to template source_width if unset.",
+          "minimum": 0,
+          "maximum": 9223372036854776000
+        }
+      },
+      "required": [
+        "height",
+        "name",
+        "width",
+        "x",
+        "y"
+      ]
+    },
+    "OcrTemplateZoneTestRequest": {
+      "type": "object",
+      "properties": {
+        "date_format": {
+          "type": "string",
+          "description": "Python strptime format for the 'Parse date' transform (e.g. %d.%m.%Y). Blank = auto-detect.",
+          "maxLength": 64
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 2
+        },
+        "name": {
+          "type": "string",
+          "default": "test",
+          "minLength": 1
+        },
+        "ocr_language": {
+          "type": "string",
+          "description": "Tesseract language code(s), e.g. 'deu+eng'",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "page": {
+          "type": "integer",
+          "format": "int64",
+          "nullable": true,
+          "description": "Page (1 = first, -1 = last; blank = first page)",
+          "minimum": -9223372036854776000,
+          "maximum": 9223372036854776000
+        },
+        "transform": {
+          "ref": "TransformEnum"
+        },
+        "validation_regex": {
+          "type": "string",
+          "description": "Optional regex pattern. Extracted text is only accepted if it fully matches.",
+          "maxLength": 256
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 2
+        },
+        "x": {
+          "type": "integer",
+          "default": 0,
+          "minimum": 0
+        },
+        "y": {
+          "type": "integer",
+          "default": 0,
+          "minimum": 0
+        },
+        "zone_source_height": {
+          "type": "integer",
+          "format": "int64",
+          "nullable": true,
+          "description": "Height of the page image this zone was drawn on (px). Falls back to template source_height if unset.",
+          "minimum": 1,
+          "maximum": 9223372036854776000
+        },
+        "zone_source_width": {
+          "type": "integer",
+          "format": "int64",
+          "nullable": true,
+          "description": "Width of the page image this zone was drawn on (px). Falls back to template source_width if unset.",
+          "minimum": 1,
+          "maximum": 9223372036854776000
+        }
+      },
+      "required": [
+        "height",
+        "width"
       ]
     },
     "OperationEnum": {
@@ -11357,6 +12325,34 @@
           "type": "array",
           "items": {
             "ref": "MailRule"
+          }
+        }
+      },
+      "required": [
+        "count",
+        "results"
+      ]
+    },
+    "PaginatedOcrTemplateList": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer"
+        },
+        "next": {
+          "type": "string",
+          "format": "uri",
+          "nullable": true
+        },
+        "previous": {
+          "type": "string",
+          "format": "uri",
+          "nullable": true
+        },
+        "results": {
+          "type": "array",
+          "items": {
+            "ref": "OcrTemplate"
           }
         }
       },
@@ -12390,6 +13386,70 @@
         }
       }
     },
+    "PatchedOcrTemplateRequest": {
+      "type": "object",
+      "properties": {
+        "combine_formats": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "is_insensitive": {
+          "type": "boolean"
+        },
+        "match": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "matching_algorithm": {
+          "ref": "WorkflowTriggerMatchingAlgorithmEnum",
+          "minimum": 0,
+          "maximum": 9223372036854776000
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "owner": {
+          "type": "integer",
+          "nullable": true
+        },
+        "sample_document": {
+          "type": "integer",
+          "nullable": true,
+          "description": "Document used for previewing zones in the editor"
+        },
+        "set_permissions": {
+          "ref": "SetPermissionsRequest",
+          "writeOnly": true
+        },
+        "source_height": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Height of the image the zones were drawn on (px)",
+          "minimum": 1,
+          "maximum": 9223372036854776000
+        },
+        "source_width": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Width of the image the zones were drawn on (px)",
+          "minimum": 1,
+          "maximum": 9223372036854776000
+        },
+        "zones": {
+          "type": "array",
+          "items": {
+            "ref": "OcrTemplateZoneRequest"
+          }
+        }
+      }
+    },
     "PatchedProfileRequest": {
       "type": "object",
       "properties": {
@@ -12423,7 +13483,12 @@
       "type": "object",
       "properties": {
         "display_fields": {
-          "nullable": true
+          "type": "array",
+          "nullable": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         },
         "display_mode": {
           "nullable": true,
@@ -13220,6 +14285,13 @@
         "social_accounts"
       ]
     },
+    "ReasonEnum": {
+      "type": "string",
+      "description": "* `no_template` - no_template",
+      "enum": [
+        "no_template"
+      ]
+    },
     "RebuildBundleError": {
       "type": "object",
       "properties": {
@@ -13229,6 +14301,31 @@
       },
       "required": [
         "detail"
+      ]
+    },
+    "ReleaseNotes": {
+      "type": "object",
+      "properties": {
+        "releases": {
+          "type": "array",
+          "description": "GitHub release objects",
+          "items": {
+            "type": "object",
+            "additionalProperties": {}
+          }
+        },
+        "stars": {
+          "type": "integer",
+          "nullable": true
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "releases",
+        "stars",
+        "version"
       ]
     },
     "RemoteOcrEngineEnum": {
@@ -13244,6 +14341,21 @@
       "enum": [
         "always",
         "workflow_only"
+      ]
+    },
+    "RemoteVersion": {
+      "type": "object",
+      "properties": {
+        "update_available": {
+          "type": "boolean"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "update_available",
+        "version"
       ]
     },
     "RemovePasswordDocumentsRequest": {
@@ -13352,6 +14464,14 @@
       "required": [
         "result",
         "task_id"
+      ]
+    },
+    "ResultEnum": {
+      "type": "string",
+      "description": "* `OK` - OK\n* `skipped` - skipped",
+      "enum": [
+        "OK",
+        "skipped"
       ]
     },
     "RotateDocumentsRequest": {
@@ -13504,6 +14624,97 @@
         "task_type"
       ]
     },
+    "RunZoneOcrDocumentsRequest": {
+      "type": "object",
+      "properties": {
+        "all": {
+          "type": "boolean",
+          "writeOnly": true,
+          "default": false
+        },
+        "documents": {
+          "type": "array",
+          "writeOnly": true,
+          "items": {
+            "type": "integer"
+          }
+        },
+        "excluded_documents": {
+          "type": "array",
+          "writeOnly": true,
+          "items": {
+            "type": "integer"
+          }
+        },
+        "filters": {
+          "type": "object",
+          "writeOnly": true,
+          "additionalProperties": {}
+        },
+        "from_webui": {
+          "type": "boolean",
+          "default": false
+        },
+        "template": {
+          "type": "integer",
+          "nullable": true
+        }
+      }
+    },
+    "RunZoneOcrDocumentsResult": {
+      "type": "object",
+      "properties": {
+        "result": {
+          "type": "string"
+        },
+        "task_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "result",
+        "task_id"
+      ]
+    },
+    "RunZoneOcrRequest": {
+      "type": "object",
+      "properties": {
+        "from_webui": {
+          "type": "boolean",
+          "default": false
+        },
+        "template": {
+          "type": "integer",
+          "nullable": true
+        }
+      }
+    },
+    "RunZoneOcrResponse": {
+      "type": "object",
+      "description": "The response of queueing zone OCR on one document.",
+      "properties": {
+        "reason": {
+          "ref": "ReasonEnum",
+          "readOnly": true,
+          "description": "Present only when the run was skipped.\n\n* `no_template` - no_template"
+        },
+        "result": {
+          "ref": "ResultEnum",
+          "readOnly": true,
+          "description": "OK when the run was queued, skipped when it was not.\n\n* `OK` - OK\n* `skipped` - skipped"
+        },
+        "task_id": {
+          "type": "string",
+          "readOnly": true,
+          "description": "The queued task. Absent when the run was skipped."
+        }
+      },
+      "required": [
+        "reason",
+        "result",
+        "task_id"
+      ]
+    },
     "SanityCheck": {
       "type": "object",
       "properties": {
@@ -13528,7 +14739,11 @@
       "type": "object",
       "properties": {
         "display_fields": {
-          "nullable": true
+          "type": "array",
+          "nullable": true,
+          "items": {
+            "type": "string"
+          }
         },
         "display_mode": {
           "nullable": true,
@@ -13673,7 +14888,12 @@
       "type": "object",
       "properties": {
         "display_fields": {
-          "nullable": true
+          "type": "array",
+          "nullable": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         },
         "display_mode": {
           "nullable": true,
@@ -14084,6 +15304,21 @@
         "provider"
       ]
     },
+    "SocialAccountProvider": {
+      "type": "object",
+      "properties": {
+        "login_url": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "login_url",
+        "name"
+      ]
+    },
     "SocialAccountRequest": {
       "type": "object",
       "properties": {
@@ -14105,6 +15340,67 @@
         2,
         3,
         4
+      ]
+    },
+    "Statistics": {
+      "type": "object",
+      "properties": {
+        "character_count": {
+          "type": "integer"
+        },
+        "correspondent_count": {
+          "type": "integer"
+        },
+        "current_asn": {
+          "type": "integer"
+        },
+        "document_file_type_counts": {
+          "type": "array",
+          "items": {
+            "ref": "MimeTypeCount"
+          }
+        },
+        "document_type_count": {
+          "type": "integer"
+        },
+        "documents_inbox": {
+          "type": "integer",
+          "nullable": true
+        },
+        "documents_total": {
+          "type": "integer"
+        },
+        "inbox_tag": {
+          "type": "integer",
+          "nullable": true,
+          "description": "The first inbox tag, kept for backwards compatibility"
+        },
+        "inbox_tags": {
+          "type": "array",
+          "nullable": true,
+          "items": {
+            "type": "integer"
+          }
+        },
+        "storage_path_count": {
+          "type": "integer"
+        },
+        "tag_count": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "character_count",
+        "correspondent_count",
+        "current_asn",
+        "document_file_type_counts",
+        "document_type_count",
+        "documents_inbox",
+        "documents_total",
+        "inbox_tag",
+        "inbox_tags",
+        "storage_path_count",
+        "tag_count"
       ]
     },
     "Storage": {
@@ -14464,6 +15760,16 @@
         "name"
       ]
     },
+    "TargetEnum": {
+      "type": "string",
+      "description": "* `custom_field` - Custom field\n* `title` - Title\n* `asn` - Archive serial number\n* `created` - Date created",
+      "enum": [
+        "custom_field",
+        "title",
+        "asn",
+        "created"
+      ]
+    },
     "TaskSerializerV10": {
       "type": "object",
       "description": "Task serializer for API v10+ using new field names.",
@@ -14745,12 +16051,84 @@
         "total_count"
       ]
     },
+    "TotpActivation": {
+      "type": "object",
+      "properties": {
+        "recovery_codes": {
+          "type": "array",
+          "nullable": true,
+          "description": "Only returned when the code was valid",
+          "items": {
+            "type": "string"
+          }
+        },
+        "success": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "recovery_codes",
+        "success"
+      ]
+    },
+    "TotpSetup": {
+      "type": "object",
+      "properties": {
+        "qr_svg": {
+          "type": "string",
+          "description": "QR code as an SVG"
+        },
+        "secret": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "qr_svg",
+        "secret",
+        "url"
+      ]
+    },
+    "TransformEnum": {
+      "type": "string",
+      "description": "* `none` - None\n* `strip` - Strip whitespace\n* `uppercase` - Uppercase\n* `lowercase` - Lowercase\n* `numeric` - Numeric only\n* `strip_punctuation` - Remove leading/trailing punctuation\n* `date` - Parse date\n* `qr_code` - Read QR/barcode",
+      "enum": [
+        "none",
+        "strip",
+        "uppercase",
+        "lowercase",
+        "numeric",
+        "strip_punctuation",
+        "date",
+        "qr_code"
+      ]
+    },
     "TrashActionEnum": {
       "type": "string",
       "description": "* `restore` - restore\n* `empty` - empty",
       "enum": [
         "restore",
         "empty"
+      ]
+    },
+    "TrashActionResult": {
+      "type": "object",
+      "properties": {
+        "doc_ids": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "result": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "doc_ids",
+        "result"
       ]
     },
     "TrashRequest": {
@@ -14838,6 +16216,10 @@
         "is_root": {
           "type": "boolean"
         },
+        "version_index": {
+          "type": "integer",
+          "nullable": true
+        },
         "version_label": {
           "type": "string",
           "nullable": true
@@ -14846,7 +16228,8 @@
       "required": [
         "added",
         "id",
-        "is_root"
+        "is_root",
+        "version_index"
       ]
     },
     "User": {

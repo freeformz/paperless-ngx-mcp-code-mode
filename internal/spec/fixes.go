@@ -10,8 +10,8 @@ import (
 // A schemaFix corrects a known mistake in the Paperless-ngx schema before
 // it is validated. Each one is reported upstream, and checks that the
 // mistake is still there, so it does nothing on a schema that has been
-// fixed. TestSchemaFixesStillNeeded fails once the fixture no longer has the
-// mistake, which is the time to remove the fix.
+// fixed. TestSchemaFixes checks which mistakes each release has. Keep a
+// fix until no supported release needs it.
 type schemaFix struct {
 	// schemas and property name what the fix changes.
 	schemas  []string
@@ -41,7 +41,7 @@ var schemaFixes = []schemaFix{
 // A paramFix corrects a known mistake in how the schema declares a query
 // parameter of some operations. Like schemaFix, each one is reported
 // upstream, does nothing once the mistake is gone, and is checked by
-// TestSchemaFixesStillNeeded.
+// TestSchemaFixes.
 type paramFix struct {
 	operations []string
 	param      string
@@ -69,8 +69,7 @@ var paramFixes = []paramFix{
 
 // A responseFix gives operations whose 2xx responses declare no body the
 // JSON response they actually send. Like the others, it does nothing once
-// the schema declares a body, and TestSchemaFixesStillNeeded checks that the
-// fixture still lacks one.
+// the schema declares a body (as it does in 3.6.3).
 type responseFix struct {
 	operations []string
 	// response builds the 200 response's schema from doc, or returns nil
@@ -132,8 +131,7 @@ func noBody(op *openapi3.Operation) bool {
 // comments rather than documentation: drf-spectacular takes a view's
 // docstring as its operations' description, and these views' docstrings
 // describe their implementation. Build drops them, so they neither show in
-// describe nor skew search. TestDocFixesStillNeeded fails once the fixture
-// no longer has one, which is the time to remove it.
+// describe nor skew search. These occur in 3.5.1 but not 3.6.3.
 // Upstream: https://github.com/paperless-ngx/paperless-ngx/issues/14973
 var internalDocstrings = []string{
 	"Mixin to add document count to queryset, permissions-aware if needed",

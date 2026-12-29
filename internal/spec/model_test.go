@@ -6,8 +6,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/getkin/kin-openapi/openapi3"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files in testdata/golden")
@@ -38,8 +36,8 @@ func TestModelFixture(t *testing.T) {
 	for _, o := range m.Operations {
 		ops[o.ID] = o
 	}
-	if len(m.Operations) != 163 || len(ops) != 163 {
-		t.Errorf("%d operations, %d distinct IDs; want 163", len(m.Operations), len(ops))
+	if len(m.Operations) != 174 || len(ops) != 174 {
+		t.Errorf("%d operations, %d distinct IDs; want 174", len(m.Operations), len(ops))
 	}
 
 	t.Run("duplicate id parameters", func(t *testing.T) {
@@ -71,7 +69,7 @@ func TestModelFixture(t *testing.T) {
 				got = append(got, o.ID)
 			}
 		}
-		want := []string{"bulk_download", "documents_download_retrieve", "documents_preview_retrieve", "documents_thumb_retrieve"}
+		want := []string{"bulk_download", "documents_download_retrieve", "documents_preview_retrieve", "documents_thumb_retrieve", "ocr_templates_document_page_image_retrieve"}
 		if !slices.Equal(got, want) {
 			t.Errorf("binary operations = %q, want %q", got, want)
 		}
@@ -149,126 +147,6 @@ func TestModelFixture(t *testing.T) {
 			}
 		}
 	})
-
-	t.Run("schema fix applied", func(t *testing.T) {
-		for _, name := range []string{"MailRuleRequest", "PatchedMailRuleRequest"} {
-			p := m.Schemas[name].Properties["action_parameter"]
-			if p == nil || p.MinLength != 0 || p.Default != "" {
-				t.Errorf("%s.action_parameter = %+v, want default \"\" and no minLength", name, p)
-			}
-		}
-	})
-}
-
-// TestSchemaFixesStillNeeded fails when the fixture no longer has a mistake
-// that a schemaFix corrects, so the fix can be removed.
-func TestSchemaFixesStillNeeded(t *testing.T) {
-	var doc struct {
-		Components struct {
-			Schemas map[string]struct {
-				Properties map[string]map[string]any `json:"properties"`
-			} `json:"schemas"`
-		} `json:"components"`
-	}
-	if err := json.Unmarshal(fixture(t), &doc); err != nil {
-		t.Fatal(err)
-	}
-	for _, f := range schemaFixes {
-		for _, name := range f.schemas {
-			p := doc.Components.Schemas[name].Properties[f.property]
-			if p["minLength"] == nil {
-				t.Errorf("the fixture's %s.%s no longer has the mistake; remove its schemaFix", name, f.property)
-			}
-		}
-	}
-
-	raw, err := openapi3.NewLoader().LoadFromData(fixture(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, f := range responseFixes {
-		for _, id := range f.operations {
-			var found *openapi3.Operation
-			for _, item := range raw.Paths.Map() {
-				for _, op := range item.Operations() {
-					if op.OperationID == id {
-						found = op
-					}
-				}
-			}
-			if found == nil || !noBody(found) {
-				t.Errorf("the fixture's %s declares a response body now; remove its responseFix", id)
-			}
-		}
-	}
-	for _, f := range paramFixes {
-		for _, id := range f.operations {
-			var found *openapi3.Parameter
-			for _, item := range raw.Paths.Map() {
-				for _, op := range item.Operations() {
-					if op.OperationID != id {
-						continue
-					}
-					for _, pr := range op.Parameters {
-						if pr.Value != nil && pr.Value.Name == f.param {
-							found = pr.Value
-						}
-					}
-				}
-			}
-			if found == nil || !f.broken(found) {
-				t.Errorf("the fixture's %s parameter %s no longer has the mistake; remove its paramFix", id, f.param)
-			}
-		}
-	}
-}
-
-// TestParamFixes checks the fixed fields parameter is comma-joined.
-func TestParamFixes(t *testing.T) {
-	m, _ := buildFixture(t)
-	for _, op := range m.Operations {
-		if op.ID != "documents_list" && op.ID != "documents_retrieve" {
-			continue
-		}
-		for _, p := range op.Params {
-			if p.Name == "fields" && (p.Explode == nil || *p.Explode || p.Style != "form") {
-				t.Errorf("%s fields = style %q explode %v, want form and false", op.ID, p.Style, p.Explode)
-			}
-		}
-	}
-}
-
-// TestDocFixesStillNeeded fails when no operation in the fixture has one of
-// the internal docstrings Build drops, so it can be removed.
-func TestDocFixesStillNeeded(t *testing.T) {
-	var doc struct {
-		Paths map[string]map[string]json.RawMessage `json:"paths"`
-	}
-	if err := json.Unmarshal(fixture(t), &doc); err != nil {
-		t.Fatal(err)
-	}
-	found := map[string]bool{}
-	for _, item := range doc.Paths {
-		for _, raw := range item {
-			var op struct {
-				Description string `json:"description"`
-			}
-			if json.Unmarshal(raw, &op) == nil {
-				found[strings.TrimSpace(op.Description)] = true
-			}
-		}
-	}
-	for _, d := range internalDocstrings {
-		if !found[d] {
-			t.Errorf("no operation in the fixture has the docstring %q any more; remove it from internalDocstrings", d)
-		}
-	}
-	if got := description("  " + internalDocstrings[0] + "\n"); got != "" {
-		t.Errorf("description kept an internal docstring: %q", got)
-	}
-	if got := description("Real text"); got != "Real text" {
-		t.Errorf("description(Real text) = %q", got)
-	}
 }
 
 // doc returns a minimal OpenAPI document with the given paths and schemas.

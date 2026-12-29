@@ -90,8 +90,7 @@ try { await api.documents_list({ tags__id__all: [1, "x"] }); } catch (e) { retur
 	})
 
 	t.Run("trash responses are typed", func(t *testing.T) {
-		// The 3.5.1 schema declares no response for either trash operation;
-		// internal/spec/fixes.go supplies them.
+		// 3.6.3 declares both responses; internal/spec/fixes.go supplies them for 3.5.1.
 		check(t, b, `
 const doc = (await api.documents_list({ page_size: 1 })).results[0];
 await api.documents_destroy({ id: doc.id });

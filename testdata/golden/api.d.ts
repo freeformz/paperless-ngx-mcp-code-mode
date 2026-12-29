@@ -781,6 +781,7 @@ interface DocumentVersionInfo {
   checksum?: string | null;
   id: number;
   is_root: boolean;
+  version_index: number | null;
   version_label?: string | null;
 }
 
@@ -1294,6 +1295,11 @@ interface MigrationStatus {
   unapplied_migrations: string[];
 }
 
+interface MimeTypeCount {
+  mime_type: string;
+  mime_type_count: number;
+}
+
 /**
  * * `auto` - auto
  * * `force` - force
@@ -1342,6 +1348,316 @@ type NullEnum = null;
  * * `storage_paths` - storage_paths
  */
 type ObjectTypeEnum = "tags" | "correspondents" | "document_types" | "storage_paths";
+
+/** The body of an error response from the OCR template actions. */
+interface OcrError {
+  readonly error: string;
+}
+
+interface OcrTemplate {
+  combine_formats?: {
+    [key: string]: string;
+  };
+  /** @format date-time */
+  readonly created: string;
+  enabled?: boolean;
+  readonly id: number;
+  is_insensitive?: boolean;
+  /** @maxLength 256 */
+  match?: string;
+  /** @minimum 0 */
+  matching_algorithm?: WorkflowTriggerMatchingAlgorithmEnum;
+  /** @maxLength 128 */
+  name: string;
+  owner?: number | null;
+  /** Document used for previewing zones in the editor */
+  sample_document?: number | null;
+  /**
+   * Height of the image the zones were drawn on (px)
+   * @format int64
+   * @minimum 1
+   */
+  source_height: number;
+  /**
+   * Width of the image the zones were drawn on (px)
+   * @format int64
+   * @minimum 1
+   */
+  source_width: number;
+  /** @format date-time */
+  readonly updated: string;
+  readonly user_can_change: boolean;
+  zones?: OcrTemplateZone[];
+}
+
+interface OcrTemplateRequest {
+  combine_formats?: {
+    [key: string]: string;
+  };
+  enabled?: boolean;
+  is_insensitive?: boolean;
+  /** @maxLength 256 */
+  match?: string;
+  /** @minimum 0 */
+  matching_algorithm?: WorkflowTriggerMatchingAlgorithmEnum;
+  /**
+   * @minLength 1
+   * @maxLength 128
+   */
+  name: string;
+  owner?: number | null;
+  /** Document used for previewing zones in the editor */
+  sample_document?: number | null;
+  set_permissions?: SetPermissionsRequest;
+  /**
+   * Height of the image the zones were drawn on (px)
+   * @format int64
+   * @minimum 1
+   */
+  source_height: number;
+  /**
+   * Width of the image the zones were drawn on (px)
+   * @format int64
+   * @minimum 1
+   */
+  source_width: number;
+  zones?: OcrTemplateZoneRequest[];
+}
+
+interface OcrTemplateTestRequest {
+  document: number;
+  zone: OcrTemplateZoneTestRequest;
+}
+
+/** The extraction preview returned for an ad-hoc zone. */
+interface OcrTemplateTestResult {
+  readonly raw_text: string | null;
+  readonly regex: string | null;
+  /** Whether the value fully matches the regex, or null when not checked. */
+  readonly regex_match: boolean | null;
+  readonly value: string | null;
+}
+
+interface OcrTemplateZone {
+  /** Target custom field (only used when target is 'custom_field') */
+  custom_field?: number | null;
+  /**
+   * Python strptime format for the 'Parse date' transform (e.g. %d.%m.%Y). Blank = auto-detect.
+   * @maxLength 64
+   */
+  date_format?: string;
+  /**
+   * Zone height (px)
+   * @format int64
+   * @minimum 1
+   */
+  height: number;
+  readonly id: number;
+  /**
+   * Descriptive name for this zone (e.g. 'Invoice Number')
+   * @maxLength 128
+   */
+  name: string;
+  /**
+   * Tesseract language code(s), e.g. 'deu+eng'
+   * @maxLength 32
+   */
+  ocr_language?: string;
+  /**
+   * @format int64
+   * @minimum 0
+   */
+  order?: number;
+  /**
+   * Page (1 = first, -1 = last; blank = first page)
+   * @format int64
+   */
+  page?: number | null;
+  /**
+   * Where the extracted value is written: a custom field, or a built-in document field (title, ASN, created date)
+   *
+   * * `custom_field` - Custom field
+   * * `title` - Title
+   * * `asn` - Archive serial number
+   * * `created` - Date created
+   */
+  target?: TargetEnum;
+  transform?: TransformEnum;
+  /**
+   * Optional regex pattern. Extracted text is only accepted if it fully matches.
+   * @maxLength 256
+   */
+  validation_regex?: string;
+  /**
+   * Zone width (px)
+   * @format int64
+   * @minimum 1
+   */
+  width: number;
+  /**
+   * Left edge (px)
+   * @format int64
+   * @minimum 0
+   */
+  x: number;
+  /**
+   * Top edge (px)
+   * @format int64
+   * @minimum 0
+   */
+  y: number;
+  /**
+   * Height of the page image this zone was drawn on (px). Falls back to template source_height if unset.
+   * @format int64
+   * @minimum 0
+   */
+  zone_source_height?: number | null;
+  /**
+   * Width of the page image this zone was drawn on (px). Falls back to template source_width if unset.
+   * @format int64
+   * @minimum 0
+   */
+  zone_source_width?: number | null;
+}
+
+interface OcrTemplateZoneRequest {
+  /** Target custom field (only used when target is 'custom_field') */
+  custom_field?: number | null;
+  /**
+   * Python strptime format for the 'Parse date' transform (e.g. %d.%m.%Y). Blank = auto-detect.
+   * @maxLength 64
+   */
+  date_format?: string;
+  /**
+   * Zone height (px)
+   * @format int64
+   * @minimum 1
+   */
+  height: number;
+  /**
+   * Descriptive name for this zone (e.g. 'Invoice Number')
+   * @minLength 1
+   * @maxLength 128
+   */
+  name: string;
+  /**
+   * Tesseract language code(s), e.g. 'deu+eng'
+   * @minLength 1
+   * @maxLength 32
+   */
+  ocr_language?: string;
+  /**
+   * @format int64
+   * @minimum 0
+   */
+  order?: number;
+  /**
+   * Page (1 = first, -1 = last; blank = first page)
+   * @format int64
+   */
+  page?: number | null;
+  /**
+   * Where the extracted value is written: a custom field, or a built-in document field (title, ASN, created date)
+   *
+   * * `custom_field` - Custom field
+   * * `title` - Title
+   * * `asn` - Archive serial number
+   * * `created` - Date created
+   */
+  target?: TargetEnum;
+  transform?: TransformEnum;
+  /**
+   * Optional regex pattern. Extracted text is only accepted if it fully matches.
+   * @maxLength 256
+   */
+  validation_regex?: string;
+  /**
+   * Zone width (px)
+   * @format int64
+   * @minimum 1
+   */
+  width: number;
+  /**
+   * Left edge (px)
+   * @format int64
+   * @minimum 0
+   */
+  x: number;
+  /**
+   * Top edge (px)
+   * @format int64
+   * @minimum 0
+   */
+  y: number;
+  /**
+   * Height of the page image this zone was drawn on (px). Falls back to template source_height if unset.
+   * @format int64
+   * @minimum 0
+   */
+  zone_source_height?: number | null;
+  /**
+   * Width of the page image this zone was drawn on (px). Falls back to template source_width if unset.
+   * @format int64
+   * @minimum 0
+   */
+  zone_source_width?: number | null;
+}
+
+interface OcrTemplateZoneTestRequest {
+  /**
+   * Python strptime format for the 'Parse date' transform (e.g. %d.%m.%Y). Blank = auto-detect.
+   * @maxLength 64
+   */
+  date_format?: string;
+  /** @minimum 2 */
+  height: number;
+  /**
+   * @minLength 1
+   * @default "test"
+   */
+  name?: string;
+  /**
+   * Tesseract language code(s), e.g. 'deu+eng'
+   * @minLength 1
+   * @maxLength 32
+   */
+  ocr_language?: string;
+  /**
+   * Page (1 = first, -1 = last; blank = first page)
+   * @format int64
+   */
+  page?: number | null;
+  transform?: TransformEnum;
+  /**
+   * Optional regex pattern. Extracted text is only accepted if it fully matches.
+   * @maxLength 256
+   */
+  validation_regex?: string;
+  /** @minimum 2 */
+  width: number;
+  /**
+   * @minimum 0
+   * @default 0
+   */
+  x?: number;
+  /**
+   * @minimum 0
+   * @default 0
+   */
+  y?: number;
+  /**
+   * Height of the page image this zone was drawn on (px). Falls back to template source_height if unset.
+   * @format int64
+   * @minimum 1
+   */
+  zone_source_height?: number | null;
+  /**
+   * Width of the page image this zone was drawn on (px). Falls back to template source_width if unset.
+   * @format int64
+   * @minimum 1
+   */
+  zone_source_width?: number | null;
+}
 
 /**
  * * `set_permissions` - set_permissions
@@ -1435,6 +1751,15 @@ interface PaginatedMailRuleList {
   /** @format uri */
   previous?: string | null;
   results: MailRule[];
+}
+
+interface PaginatedOcrTemplateList {
+  count: number;
+  /** @format uri */
+  next?: string | null;
+  /** @format uri */
+  previous?: string | null;
+  results: OcrTemplate[];
 }
 
 interface PaginatedProcessedMailList {
@@ -1848,6 +2173,40 @@ interface PatchedMailRuleRequest {
   stop_processing?: boolean;
 }
 
+interface PatchedOcrTemplateRequest {
+  combine_formats?: {
+    [key: string]: string;
+  };
+  enabled?: boolean;
+  is_insensitive?: boolean;
+  /** @maxLength 256 */
+  match?: string;
+  /** @minimum 0 */
+  matching_algorithm?: WorkflowTriggerMatchingAlgorithmEnum;
+  /**
+   * @minLength 1
+   * @maxLength 128
+   */
+  name?: string;
+  owner?: number | null;
+  /** Document used for previewing zones in the editor */
+  sample_document?: number | null;
+  set_permissions?: SetPermissionsRequest;
+  /**
+   * Height of the image the zones were drawn on (px)
+   * @format int64
+   * @minimum 1
+   */
+  source_height?: number;
+  /**
+   * Width of the image the zones were drawn on (px)
+   * @format int64
+   * @minimum 1
+   */
+  source_width?: number;
+  zones?: OcrTemplateZoneRequest[];
+}
+
 interface PatchedProfileRequest {
   email?: string;
   /** @maxLength 150 */
@@ -1859,7 +2218,7 @@ interface PatchedProfileRequest {
 }
 
 interface PatchedSavedViewRequest {
-  display_fields?: unknown;
+  display_fields?: string[] | null;
   display_mode?: DisplayModeEnum | BlankEnum | NullEnum;
   filter_rules?: SavedViewFilterRuleRequest[];
   icon?: IconEnum;
@@ -2143,8 +2502,20 @@ interface Profile {
   readonly social_accounts: SocialAccount[];
 }
 
+/** * `no_template` - no_template */
+type ReasonEnum = "no_template";
+
 interface RebuildBundleError {
   detail: string;
+}
+
+interface ReleaseNotes {
+  /** GitHub release objects */
+  releases: {
+    [key: string]: unknown;
+  }[];
+  stars: number | null;
+  version: string;
 }
 
 /** * `azureai` - Azure AI Document Intelligence */
@@ -2155,6 +2526,11 @@ type RemoteOcrEngineEnum = "azureai";
  * * `workflow_only` - Only when a workflow enables it
  */
 type RemoteOcrModeEnum = "always" | "workflow_only";
+
+interface RemoteVersion {
+  update_available: boolean;
+  version: string;
+}
 
 interface RemovePasswordDocumentsRequest {
   /** @default false */
@@ -2198,6 +2574,12 @@ interface ReprocessDocumentsResult {
   result: string;
   task_id: string;
 }
+
+/**
+ * * `OK` - OK
+ * * `skipped` - skipped
+ */
+type ResultEnum = "OK" | "skipped";
 
 interface RotateDocumentsRequest {
   /** @default false */
@@ -2289,6 +2671,49 @@ interface RunTaskRequest {
   task_type: TaskTypeEnum;
 }
 
+interface RunZoneOcrDocumentsRequest {
+  /** @default false */
+  all?: boolean;
+  documents?: number[];
+  excluded_documents?: number[];
+  filters?: {
+    [key: string]: unknown;
+  };
+  /** @default false */
+  from_webui?: boolean;
+  template?: number | null;
+}
+
+interface RunZoneOcrDocumentsResult {
+  result: string;
+  task_id: string;
+}
+
+interface RunZoneOcrRequest {
+  /** @default false */
+  from_webui?: boolean;
+  template?: number | null;
+}
+
+/** The response of queueing zone OCR on one document. */
+interface RunZoneOcrResponse {
+  /**
+   * Present only when the run was skipped.
+   *
+   * * `no_template` - no_template
+   */
+  readonly reason: ReasonEnum;
+  /**
+   * OK when the run was queued, skipped when it was not.
+   *
+   * * `OK` - OK
+   * * `skipped` - skipped
+   */
+  readonly result: ResultEnum;
+  /** The queued task. Absent when the run was skipped. */
+  readonly task_id: string;
+}
+
 interface SanityCheck {
   error: string;
   /** @format date-time */
@@ -2297,7 +2722,7 @@ interface SanityCheck {
 }
 
 interface SavedView {
-  display_fields?: unknown;
+  display_fields?: string[] | null;
   display_mode?: DisplayModeEnum | BlankEnum | NullEnum;
   filter_rules: SavedViewFilterRule[];
   icon?: IconEnum;
@@ -2341,7 +2766,7 @@ interface SavedViewFilterRuleRequest {
 }
 
 interface SavedViewRequest {
-  display_fields?: unknown;
+  display_fields?: string[] | null;
   display_mode?: DisplayModeEnum | BlankEnum | NullEnum;
   filter_rules: SavedViewFilterRuleRequest[];
   icon?: IconEnum;
@@ -2464,6 +2889,11 @@ interface SocialAccount {
   provider: string;
 }
 
+interface SocialAccountProvider {
+  login_url: string;
+  name: string;
+}
+
 interface SocialAccountRequest {
   /**
    * @minLength 1
@@ -2479,6 +2909,21 @@ interface SocialAccountRequest {
  * * `4` - Web UI
  */
 type SourcesEnum = 1 | 2 | 3 | 4;
+
+interface Statistics {
+  character_count: number;
+  correspondent_count: number;
+  current_asn: number;
+  document_file_type_counts: MimeTypeCount[];
+  document_type_count: number;
+  documents_inbox: number | null;
+  documents_total: number;
+  /** The first inbox tag, kept for backwards compatibility */
+  inbox_tag: number | null;
+  inbox_tags: number[] | null;
+  storage_path_count: number;
+  tag_count: number;
+}
 
 interface Storage {
   available: number;
@@ -2598,6 +3043,14 @@ interface TagRequest {
   parent?: number | null;
   set_permissions?: SetPermissionsRequest;
 }
+
+/**
+ * * `custom_field` - Custom field
+ * * `title` - Title
+ * * `asn` - Archive serial number
+ * * `created` - Date created
+ */
+type TargetEnum = "custom_field" | "title" | "asn" | "created";
 
 /** Task serializer for API v10+ using new field names. */
 interface TaskSerializerV10 {
@@ -2722,11 +3175,41 @@ interface TasksSummaryOverview {
   total_count: number;
 }
 
+interface TotpActivation {
+  /** Only returned when the code was valid */
+  recovery_codes: string[] | null;
+  success: boolean;
+}
+
+interface TotpSetup {
+  /** QR code as an SVG */
+  qr_svg: string;
+  secret: string;
+  url: string;
+}
+
+/**
+ * * `none` - None
+ * * `strip` - Strip whitespace
+ * * `uppercase` - Uppercase
+ * * `lowercase` - Lowercase
+ * * `numeric` - Numeric only
+ * * `strip_punctuation` - Remove leading/trailing punctuation
+ * * `date` - Parse date
+ * * `qr_code` - Read QR/barcode
+ */
+type TransformEnum = "none" | "strip" | "uppercase" | "lowercase" | "numeric" | "strip_punctuation" | "date" | "qr_code";
+
 /**
  * * `restore` - restore
  * * `empty` - empty
  */
 type TrashActionEnum = "restore" | "empty";
+
+interface TrashActionResult {
+  doc_ids: number[];
+  result: string;
+}
 
 interface TrashRequest {
   action: TrashActionEnum;
@@ -2770,6 +3253,7 @@ interface UpdateDocumentVersionLabelResult {
   checksum?: string | null;
   id: number;
   is_root: boolean;
+  version_index: number | null;
   version_label?: string | null;
 }
 
@@ -3325,7 +3809,7 @@ interface Api {
    * GET /api/documents/{id}/share_links/
    */
   document_share_links(params: {
-    id: string;
+    id: number;
   }): Promise<{
     /** @format date-time */
     created?: string;
@@ -3750,6 +4234,29 @@ interface Api {
   documents_rotate(params: {}, body: RotateDocumentsRequest): Promise<RotateDocumentsResult>;
 
   /**
+   * Queue zone-based OCR extraction on this document, with the given
+   * template or with every template that matches it. The file version
+   * given by the version parameter is run when it is not the root
+   * document. Responds with the task id, or skipped when no template
+   * applies.
+   *
+   * POST /api/documents/{id}/run-zone-ocr/
+   */
+  documents_run_zone_ocr(params: {
+    /** A unique integer value identifying this document. */
+    id: number;
+    /** File version ID. Defaults to the latest version. */
+    version?: number;
+  }, body?: RunZoneOcrRequest): Promise<RunZoneOcrResponse>;
+
+  /**
+   * Run OCR template zone extraction on selected documents
+   *
+   * POST /api/documents/run_zone_ocr/
+   */
+  documents_run_zone_ocr_bulk(params?: {}, body?: RunZoneOcrDocumentsRequest): Promise<RunZoneOcrDocumentsResult>;
+
+  /**
    * Get selection data for the selected documents
    *
    * POST /api/documents/selection_data/
@@ -3938,11 +4445,107 @@ interface Api {
   }, body: MailRuleRequest): Promise<MailRule>;
 
   /**
-   * Callback view for OAuth2 authentication
+   * Callback view for OAuth2 authentication. Redirects back to the frontend, with the outcome in the query string
    *
    * GET /api/oauth/callback/
    */
-  oauth_callback_retrieve(params?: {}): Promise<void>;
+  oauth_callback_retrieve(params: {
+    /**
+     * Authorization code returned by the OAuth provider
+     * @minLength 1
+     */
+    code: string;
+    /** Granted scopes, sent by Gmail but not by Outlook */
+    scope?: string;
+    /**
+     * State value, must match the one stored in the session
+     * @minLength 1
+     */
+    state: string;
+  }): Promise<void>;
+
+  /**
+   * CRUD for OCR templates with zone definitions.
+   *
+   * POST /api/ocr_templates/
+   */
+  ocr_templates_create(params: {}, body: OcrTemplateRequest): Promise<OcrTemplate>;
+
+  /**
+   * CRUD for OCR templates with zone definitions.
+   *
+   * DELETE /api/ocr_templates/{id}/
+   */
+  ocr_templates_destroy(params: {
+    /** A unique integer value identifying this OCR template. */
+    id: number;
+  }): Promise<void>;
+
+  /**
+   * Render a page for the template editor's zone overlay. The page in the URL is
+   * 1-based, like a zone's page.
+   *
+   * GET /api/ocr_templates/document-page-image/{doc_id}/{page}/
+   */
+  ocr_templates_document_page_image_retrieve(params: {
+    doc_id: number;
+    /**
+     * 1-based page number
+     * @minimum 1
+     */
+    page: number;
+  }): Promise<DownloadedFile>;
+
+  /**
+   * CRUD for OCR templates with zone definitions.
+   *
+   * GET /api/ocr_templates/
+   */
+  ocr_templates_list(params?: {
+    /** Which field to use when ordering the results. */
+    ordering?: string;
+    /** A page number within the paginated result set. */
+    page?: number;
+    /** Number of results to return per page. */
+    page_size?: number;
+  }): Promise<PaginatedOcrTemplateList>;
+
+  /**
+   * CRUD for OCR templates with zone definitions.
+   *
+   * PATCH /api/ocr_templates/{id}/
+   */
+  ocr_templates_partial_update(params: {
+    /** A unique integer value identifying this OCR template. */
+    id: number;
+  }, body?: PatchedOcrTemplateRequest): Promise<OcrTemplate>;
+
+  /**
+   * CRUD for OCR templates with zone definitions.
+   *
+   * GET /api/ocr_templates/{id}/
+   */
+  ocr_templates_retrieve(params: {
+    /** A unique integer value identifying this OCR template. */
+    id: number;
+  }): Promise<OcrTemplate>;
+
+  /**
+   * Extract an ad-hoc zone without changing the document.
+   *
+   * POST /api/ocr_templates/test-zone/
+   */
+  ocr_templates_test_zone_create(params: {}, body: OcrTemplateTestRequest): Promise<OcrTemplateTestResult>;
+
+  /**
+   * CRUD for OCR templates with zone definitions.
+   *
+   * PUT /api/ocr_templates/{id}/
+   */
+  ocr_templates_update(params: {
+    /** A unique integer value identifying this OCR template. */
+    id: number;
+  }, body: OcrTemplateRequest): Promise<OcrTemplate>;
 
   /**
    * Delete multiple processed mail records by ID.
@@ -4005,9 +4608,7 @@ interface Api {
    *
    * GET /api/profile/social_account_providers/
    */
-  profile_social_account_providers_retrieve(params?: {}): Promise<{
-    [key: string]: unknown;
-  }>;
+  profile_social_account_providers_list(params?: {}): Promise<SocialAccountProvider[]>;
 
   /**
    * Validates a TOTP code and activates the TOTP authenticator
@@ -4017,9 +4618,7 @@ interface Api {
   profile_totp_create(params?: {}, body?: {
     code: string;
     secret: string;
-  }): Promise<{
-    [key: string]: unknown;
-  }>;
+  }): Promise<TotpActivation>;
 
   /**
    * Deactivates the TOTP authenticator
@@ -4029,22 +4628,28 @@ interface Api {
   profile_totp_destroy(params?: {}): Promise<boolean>;
 
   /**
-   * Generates a new TOTP secret and returns the URL and SVG
+   * Generate a new TOTP secret, its otpauth URL and a QR code
    *
    * GET /api/profile/totp/
    */
-  profile_totp_retrieve(params?: {}): Promise<{
-    [key: string]: unknown;
-  }>;
+  profile_totp_retrieve(params?: {}): Promise<TotpSetup>;
+
+  /**
+   * Get release notes from GitHub for releases newer than `since`, up to and including `until` (default: the running version). Without `since`, only the `until` version's notes are returned.
+   *
+   * GET /api/release_notes/
+   */
+  release_notes_retrieve(params?: {
+    since?: string;
+    until?: string;
+  }): Promise<ReleaseNotes>;
 
   /**
    * Get the current version of the Paperless-NGX server
    *
    * GET /api/remote_version/
    */
-  remote_version_retrieve(params?: {}): Promise<{
-    [key: string]: unknown;
-  }>;
+  remote_version_retrieve(params?: {}): Promise<RemoteVersion>;
 
   /**
    * Single log view
@@ -4052,7 +4657,7 @@ interface Api {
    * GET /api/logs/{id}/
    */
   retrieve_log(params: {
-    id: string;
+    id: "celery" | "mail" | "paperless";
     /** Return only the last N entries from the log file */
     limit?: number;
   }): Promise<string[]>;
@@ -4276,9 +4881,7 @@ interface Api {
    *
    * GET /api/statistics/
    */
-  statistics_retrieve(params?: {}): Promise<{
-    [key: string]: unknown;
-  }>;
+  statistics_retrieve(params?: {}): Promise<Statistics>;
 
   /**
    * Get the current system status of the Paperless-NGX server
@@ -4629,13 +5232,18 @@ interface Api {
   /** POST /api/token/ */
   token_create(params: {}, body: PaperlessAuthTokenRequest): Promise<PaperlessAuthToken>;
 
-  /** POST /api/trash/ */
-  trash_create(params: {}, body: TrashRequest): Promise<{
-    doc_ids: number[];
-    result: string;
-  }>;
+  /**
+   * Restore documents from the trash, or delete them permanently
+   *
+   * POST /api/trash/
+   */
+  trash_create(params: {}, body: TrashRequest): Promise<TrashActionResult>;
 
-  /** GET /api/trash/ */
+  /**
+   * List the documents in the trash
+   *
+   * GET /api/trash/
+   */
   trash_list(params?: {
     /** A page number within the paginated result set. */
     page?: number;
@@ -4824,6 +5432,7 @@ type PaginatedOperation =
   | "groups_list"
   | "mail_accounts_list"
   | "mail_rules_list"
+  | "ocr_templates_list"
   | "processed_mail_list"
   | "saved_views_list"
   | "share_link_bundles_list"

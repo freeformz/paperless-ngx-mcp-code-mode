@@ -49,10 +49,12 @@ What a script returns, logs or fails with goes to your agent, and so to your mod
 
 ## Compatibility
 
-- **Paperless-ngx** with REST API version 10. It is developed and tested against 3.5.1; other releases that serve version 10 are untested. 2.x is not supported. The server exits at startup if your instance doesn't serve version 10.
+- **Paperless-ngx** with REST API version 10. Integration tests run against 3.6.3. We retain compatibility with 3.5.1 and test its schema fixes separately; other releases that serve version 10 are untested. 2.x is not supported. The server exits at startup if your instance doesn't serve version 10.
 - **Binaries and bundles:** macOS, Linux and Windows, on amd64 (x86-64) and arm64. There are no 32-bit builds.
 - **Docker image:** `linux/amd64` and `linux/arm64`.
 - **MCP client:** any that runs a stdio server. There is no HTTP transport.
+
+Operation names and parameter types come from your instance. For example, `profile_social_account_providers_retrieve` in 3.5.1 is `profile_social_account_providers_list` in 3.6.3. Check `search` and `describe` when updating scripts or call policies after an upgrade.
 
 ## Install
 
