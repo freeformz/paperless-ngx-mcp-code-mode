@@ -47,4 +47,6 @@ Push a tag on a commit that is on `main`: `vX.Y.Z`, or `vX.Y.Z-rc.N` for a relea
 3. publishes the GitHub release (a release candidate is marked as a prerelease);
 4. for the highest final version only, points the image's `X.Y` and `latest` tags at it.
 
+The first time the GHCR package is published, set its visibility to public separately and verify an anonymous pull of the candidate on both architectures before tagging a stable release. If publishing fails after pushing an image, rerun only the failed jobs: the workflow refuses to replace a version tag. Inspect any partial draft before retrying.
+
 The release notes are `docs/releases/<tag>.md` if that file exists, and a short overview otherwise. A published release is never replaced; fix a bad one with a new version. `scripts/package.sh` builds and verifies a snapshot locally without publishing; it also needs Node with npm, `jq`, `unzip` and `shasum`.

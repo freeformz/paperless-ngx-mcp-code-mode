@@ -1,8 +1,8 @@
 # The multi-arch image on GHCR, built from goreleaser's Linux binaries. Callers:
 #
 #   publish: false                  build both architectures and smoke-test them; push nothing
-#   publish: true, latest: false    the same, then push the :<version> tag only
-#   publish: true, latest: true     no build: point :<major>.<minor> and :latest at the pushed :<version>
+#   publish: true, latest: false    the same, then push the :<version> tag only; fails if that tag already exists
+#   publish: true, latest: true     no build: point :<major>.<minor> and :latest at the pushed image's digest
 #                                   (a prerelease advances neither)
 #
 # There is no permissions block, so each job runs with what the calling job grants: contents: read to build, plus
@@ -28,6 +28,11 @@ on:
         description: Artifact holding the contents of goreleaser's dist/ (artifacts.json and the Linux binaries)
         type: string
         required: true
+      digest:
+        description: The digest output of the run that pushed the version; needed with publish and latest
+        type: string
+        required: false
+        default: ""
     outputs:
       digest:
         description: >-
@@ -38,6 +43,10 @@ jobs:
   build:
     if: ${{ !(inputs.publish && inputs.latest) }}
     runs-on: ubuntu-latest
+    # Two publishing runs of one version must not both pass the check for an existing tag.
+    concurrency:
+      group: images-${{ inputs.publish && inputs.version || github.run_id }}
+      cancel-in-progress: false
     outputs:
       digest: ${{ steps.push.outputs.digest }}
     env:
@@ -110,6 +119,30 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
 
+      # A released image is never replaced. Only a 404 lets the push go ahead; any other answer fails the run.
+      # Credentials reach curl on stdin, not on its command line.
+      - name: Refuse to replace a pushed version
+        if: inputs.publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          repo="${IMAGE#ghcr.io/}"
+          token=$(printf 'user = "%s:%s"\n' "$GITHUB_ACTOR" "$GH_TOKEN" |
+            curl --fail --silent --show-error --config - "https://ghcr.io/token?service=ghcr.io&scope=repository:$repo:pull,push" |
+            jq -er .token)
+          accept="application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json"
+          accept+=", application/vnd.docker.distribution.manifest.list.v2+json"
+          accept+=", application/vnd.docker.distribution.manifest.v2+json"
+          status=$(printf 'header = "Authorization: Bearer %s"\n' "$token" |
+            curl --silent --show-error --head --config - --header "Accept: $accept" \
+              --output /dev/null --write-out '%{http_code}' "https://ghcr.io/v2/$repo/manifests/$VERSION")
+          case "$status" in
+            404) ;;
+            200) echo "::error::$IMAGE:$VERSION already exists; a pushed version is never replaced"; exit 1 ;;
+            *) echo "::error::can't tell whether $IMAGE:$VERSION exists: GHCR answered HTTP $status"; exit 1 ;;
+          esac
+
       - name: Push the version tag
         id: push
         if: inputs.publish
@@ -133,6 +166,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       VERSION: ${{ inputs.version }}
+      DIGEST: ${{ inputs.digest }}
     steps:
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
@@ -152,5 +186,6 @@ jobs:
           fi
           [[ "$VERSION" =~ ^([0-9]+\.[0-9]+)\.[0-9]+$ ]] || { echo "::error::bad version: $VERSION"; exit 1; }
           minor="${BASH_REMATCH[1]}"
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::promotion needs the pushed image's digest"; exit 1; }
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
-          docker buildx imagetools create -t "$image:$minor" -t "$image:latest" "$image:$VERSION"
+          docker buildx imagetools create -t "$image:$minor" -t "$image:latest" "$image@$DIGEST"

@@ -24,6 +24,22 @@ jobs:
       prerelease: ${{ steps.release.outputs.prerelease }}
       latest: ${{ steps.release.outputs.latest }}
     steps:
+      # Re-running a released tag must stop before the image is pushed again. A published release is visible to this
+      # read-only token; if the releases can't be listed, gh fails and so does the step.
+      - name: Refuse a published release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          published=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
+            --jq '.[] | select(.tag_name == env.TAG and .draft == false) | .html_url')
+          if [ -n "$published" ]; then
+            echo "::error::$TAG is already released: $published"
+            exit 1
+          fi
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -148,7 +164,7 @@ jobs:
 
   # Moves the image aliases, only for the newest final release and only once it is published.
   promote:
-    needs: [build, publish]
+    needs: [build, image, publish]
     if: needs.build.outputs.latest == 'true'
     permissions:
       contents: read
@@ -158,4 +174,5 @@ jobs:
       version: ${{ needs.build.outputs.version }}
       publish: true
       latest: true
+      digest: ${{ needs.image.outputs.digest }}
       build-artifact: dist
