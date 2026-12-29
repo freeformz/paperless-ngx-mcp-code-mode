@@ -340,7 +340,11 @@ func TestPrepareUploads(t *testing.T) {
 	})
 
 	t.Run("app_logo is multipart, and JSON without it", func(t *testing.T) {
-		req, err := b.prepare(t.Context(), b.ops["config_partial_update"], json.RawMessage(`[{"id":1}, {"app_logo":"`+doc+`","app_title":"x"}]`))
+		args, err := json.Marshal([]any{map[string]int{"id": 1}, map[string]string{"app_logo": doc, "app_title": "x"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		req, err := b.prepare(t.Context(), b.ops["config_partial_update"], args)
 		if err != nil {
 			t.Fatal(err)
 		}
