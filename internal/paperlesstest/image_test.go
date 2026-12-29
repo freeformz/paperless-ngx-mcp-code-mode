@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"github.com/mark3labs/mcp-go/client"
+	"github.com/mark3labs/mcp-go/client/transport"
 	"github.com/mark3labs/mcp-go/mcp"
 
 	"github.com/freeformz/paperless-ngx-mcp-code-mode/internal/paperlesstest"
@@ -237,13 +238,17 @@ func forward(t *testing.T, p *paperlesstest.Instance) []string {
 // connect starts the server with docker args and initializes an MCP session with it.
 func connect(t *testing.T, token, container string, args []string) *client.Client {
 	t.Helper()
-	c, err := client.NewStdioMCPClient("docker", []string{"PAPERLESS_TOKEN=" + token}, args...)
+	// mcp-go closes its stderr pipe before waiting for docker run. A final log line can then kill the Docker CLI
+	// with SIGPIPE. Let os/exec drain stderr through Wait instead; disconnect reads the logs from the container.
+	cmd := transport.WithCommandFunc(func(ctx context.Context, name string, env, args []string) (*exec.Cmd, error) {
+		cmd := exec.CommandContext(ctx, name, args...)
+		cmd.Env = append(os.Environ(), env...)
+		cmd.Stderr = io.Discard
+		return cmd, nil
+	})
+	c, err := client.NewStdioMCPClientWithOptions("docker", []string{"PAPERLESS_TOKEN=" + token}, args, cmd)
 	if err != nil {
 		t.Fatal(err)
-	}
-	// Drained so that a chatty server can't block; disconnect reads the container's log instead.
-	if r, ok := client.GetStderr(c); ok {
-		go func() { _, _ = io.Copy(io.Discard, r) }()
 	}
 	t.Cleanup(func() {
 		remove(t, container)
