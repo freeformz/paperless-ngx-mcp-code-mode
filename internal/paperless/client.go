@@ -1,7 +1,8 @@
 // Package paperless is the HTTP client for a Paperless-ngx instance. It adds
 // the token and the pinned API version to every request, sends requests only
 // to PAPERLESS_URL's origin, doesn't follow redirects, and keeps the token out
-// of every error it returns.
+// of every error it returns. Scrub and ScrubJSON remove it from what paperless
+// sends back.
 package paperless
 
 import (
@@ -223,12 +224,69 @@ func (c *Client) trimTokenStart(s string) string {
 	return s
 }
 
+// Redacted is what takes a credential's place.
+const Redacted = "[REDACTED]"
+
 // Scrub replaces the token in s with [REDACTED].
 func (c *Client) Scrub(s string) string {
 	if c.token == "" {
 		return s
 	}
-	return strings.ReplaceAll(s, c.token, "[REDACTED]")
+	return strings.ReplaceAll(s, c.token, Redacted)
+}
+
+// ScrubJSON is Scrub for data, which must be valid JSON: it removes the token
+// from every string and object key that holds it once decoded, however it is
+// escaped. Data without the token is returned as it is; otherwise it is encoded
+// again, with numbers as they were written.
+func (c *Client) ScrubJSON(data []byte) ([]byte, error) {
+	if !json.Valid(data) {
+		return nil, fmt.Errorf("scrubbing: not valid JSON")
+	}
+	// Only an escape can hide the token from a search of the bytes.
+	if c.token == "" || !bytes.Contains(data, []byte(c.token)) && bytes.IndexByte(data, '\\') < 0 {
+		return data, nil
+	}
+	d := json.NewDecoder(bytes.NewReader(data))
+	d.UseNumber()
+	var v any
+	if err := d.Decode(&v); err != nil {
+		return nil, fmt.Errorf("scrubbing: %w", err)
+	}
+	v, changed := c.scrubValue(v)
+	if !changed {
+		return data, nil
+	}
+	out, err := json.Marshal(v)
+	if err != nil {
+		return nil, fmt.Errorf("scrubbing: %w", err)
+	}
+	return out, nil
+}
+
+// scrubValue scrubs a decoded JSON value, and reports whether it held the
+// token.
+func (c *Client) scrubValue(v any) (any, bool) {
+	changed := false
+	switch x := v.(type) {
+	case string:
+		s := c.Scrub(x)
+		return s, s != x
+	case []any:
+		for i := range x {
+			item, ch := c.scrubValue(x[i])
+			x[i], changed = item, changed || ch
+		}
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, val := range x {
+			key := c.Scrub(k)
+			item, ch := c.scrubValue(val)
+			out[key], changed = item, changed || ch || key != k
+		}
+		return out, changed
+	}
+	return v, changed
 }
 
 // StatusError is a non-2xx response.

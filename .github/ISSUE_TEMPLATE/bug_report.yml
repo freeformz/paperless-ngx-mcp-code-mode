@@ -1,0 +1,38 @@
+name: Bug report
+description: Something doesn't work as documented
+labels: ["needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Security problem? Don't file it here: use [private reporting](https://github.com/freeformz/paperless-ngx-mcp-code-mode/security/advisories/new).
+
+        Issues are public. Remove tokens, instance URLs, document contents, names and ids; reproduce with made-up data.
+  - type: textarea
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Steps to reproduce
+      description: For example, the execute script and its error, with private data removed.
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Server version
+      description: "paperless-ngx-mcp-code-mode --version, or the image tag"
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Paperless-ngx version
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Platform, install method and MCP client
+      placeholder: macOS arm64, MCPB, Claude Desktop
+    validations:
+      required: true

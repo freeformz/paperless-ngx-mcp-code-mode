@@ -1,4 +1,4 @@
-.PHONY: build install test vet staticcheck lint clean test-coverage schema-fixture eval
+.PHONY: build install test vet staticcheck lint clean test-coverage schema-fixture eval notices notices-check
 
 BIN := paperless-ngx-mcp-code-mode
 PKG := ./cmd/paperless-ngx-mcp-code-mode
@@ -54,6 +54,14 @@ schema-fixture:
 	grep -q '"version": "[^"]*($(API_VERSION))"' testdata/schema.json.tmp && \
 	mv testdata/schema.json.tmp testdata/schema.json || { rm -f testdata/schema.json.tmp; echo "schema-fixture: generation or check failed" >&2; exit 1; }
 	@echo "wrote testdata/schema.json from $(PAPERLESS_IMAGE)"
+
+# Regenerate THIRD_PARTY_NOTICES.txt, the licences of what is linked into the release binaries
+# (internal/notices). Run it after changing dependencies or the Go version. `make test` checks it too.
+notices:
+	go run ./internal/notices
+
+notices-check:
+	go run ./internal/notices -check
 
 # Run the eval suite against real agents (costs model tokens; see eval/README.md).
 # Narrow it with EVAL_ARGS, for example EVAL_ARGS='-agents haiku -tasks count-invoices-2025 -repeat 1'.

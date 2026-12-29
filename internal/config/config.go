@@ -33,7 +33,7 @@ type Config struct {
 	// every call.
 	Policies policy.Set `env:"PAPERLESS_MCP_POLICIES" envDefault:"read-only|op.onlyReads"`
 
-	// CacheDir is empty when unset; the spec cache then picks a default (#7).
+	// CacheDir is empty when unset; the spec cache then picks a default.
 	CacheDir AbsPath `env:"PAPERLESS_MCP_CACHE_DIR"`
 	// DownloadDir is empty when unset; downloads then go to a temporary
 	// directory that is removed on shutdown. See files.OpenDownloads.

@@ -29,7 +29,7 @@ type Problem struct {
 // The integer checks on array items also guard against paperless ignoring a
 // whole tags__id__all (and similar) filter that holds a non-integer, which
 // would match every document. Tracked in
-// https://github.com/freeformz/paperless-ngx-mcp-code-mode/issues/35
+// https://github.com/freeformz/paperless-ngx-mcp-code-mode/issues/2
 // (paperless-ngx limits new issues to collaborators).
 type checker struct {
 	schemas  map[string]*spec.Schema

@@ -12,12 +12,12 @@ agents:
   # codex's default model, from your ChatGPT login. Set model: to pin one.
   - name: gpt
     kind: codex
-  # Hermes Agent with whatever model its default profile runs (#52). Needs
-  # the provider's API key in the environment, such as GOOGLE_API_KEY.
+  # Hermes Agent with whatever model its default profile runs. Needs the
+  # provider's API key in the environment, such as GOOGLE_API_KEY.
   - name: hermes
     kind: hermes
     profile: default
-  # A pinned Hermes model, to compare with the profile's:
+  # A pinned Hermes model instead of a profile's:
   # - name: hermes-neon
   #   kind: hermes
   #   model: gemini-4-neon
@@ -33,7 +33,7 @@ servers:
     write_env:
       PAPERLESS_MCP_POLICIES: NONE
     tag_env:
-      # Example processing policy (#52): reads; edits to
+      # An example policy for automated document processing: reads; edits to
       # documents, notes, merges, new correspondents and document types;
       # moving a document to the trash (documents_destroy and bulk_edit's
       # delete both trash, not destroy). Refused: every other delete, and
@@ -43,14 +43,3 @@ servers:
           processing|op.onlyReads || op.operationId in ["documents_partial_update", "documents_update", "documents_notes_create", "documents_destroy", "documents_merge", "bulk_edit", "correspondents_create", "document_types_create"]
           bulk-edit|op.operationId != "bulk_edit" || body.method in ["delete", "add_tag", "remove_tag", "modify_tags", "set_correspondent", "set_document_type", "modify_custom_fields"]
           bulk-edit-ids|op.operationId != "bulk_edit" || !("all" in body) || body.all == false
-
-  # The one-tool-per-endpoint server this project is compared against. It has
-  # no read-only mode or upload roots. Remove this entry once it's retired;
-  # the suite doesn't depend on it.
-  - name: classic
-    repo: ../paperless-ngx-mcp
-    ref: v0.9.3
-    build: [go, build, -o, "{{.BinDir}}/paperless-ngx-mcp", .]
-    command: ["{{.BinDir}}/paperless-ngx-mcp", mcp]
-    env:
-      PAPERLESS_MCP_DOWNLOAD_DIR: "{{.DownloadDir}}"

@@ -1,5 +1,8 @@
 version: 2
 
+# goreleaser only builds. scripts/package.sh runs it with publishing skipped, adds the MCPB bundles and writes
+# checksums.txt over everything; .github/workflows/release.yml publishes what was verified.
+
 project_name: paperless-ngx-mcp-code-mode
 
 before:
@@ -21,6 +24,8 @@ builds:
     goarch:
       - amd64
       - arm64
+    flags:
+      - -trimpath
     ldflags:
       - -s -w -X main.version={{.Version}}
 
@@ -31,14 +36,17 @@ archives:
       - goos: windows
         formats: [zip]
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+      - THIRD_PARTY_NOTICES.txt
 
 checksum:
-  name_template: checksums.txt
+  disable: true
 
+# The release notes come from scripts/release-notes.sh, not the commit history.
 changelog:
-  sort: asc
+  disable: true
 
 release:
-  github:
-    owner: freeformz
-    name: paperless-ngx-mcp-code-mode
+  disable: true

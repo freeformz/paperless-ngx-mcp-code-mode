@@ -11,6 +11,15 @@ import (
 	"testing"
 )
 
+func TestFilenameRedactionBeforeTruncation(t *testing.T) {
+	scrub := func(s string) string { return strings.ReplaceAll(s, "secret", "[REDACTED]") }
+	header := `attachment; filename*=utf-8''` + strings.Repeat("a", 248) + `sec%72et.pdf`
+	got := Filename(header, "application/pdf", "unused", scrub)
+	if strings.Contains(got, "sec") || len(got) > maxNameBytes || !strings.HasSuffix(got, ".pdf") {
+		t.Errorf("expected a redacted filename before truncation, got %q", got)
+	}
+}
+
 func TestFilename(t *testing.T) {
 	long := strings.Repeat("é", 200) + ".pdf"
 	for _, tc := range []struct{ name, cd, ct, fallback, want string }{
@@ -29,7 +38,7 @@ func TestFilename(t *testing.T) {
 		{"too long", `attachment; filename*=utf-8''` + strings.Repeat("%C3%A9", 200) + ".pdf", "", "x", long[:250] + ".pdf"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := Filename(tc.cd, tc.ct, tc.fallback)
+			got := Filename(tc.cd, tc.ct, tc.fallback, func(s string) string { return s })
 			if got != tc.want {
 				t.Errorf("Filename() = %q, want %q", got, tc.want)
 			}

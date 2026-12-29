@@ -1,0 +1,16 @@
+name: Feature request
+description: Suggest a change or an addition
+labels: ["needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: Issues are public. Don't include tokens, instance URLs or personal data.
+  - type: textarea
+    attributes:
+      label: What are you trying to do?
+      description: The task you want your agent to manage, and where it falls short today.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: What would help?

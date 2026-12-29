@@ -1,6 +1,6 @@
 # Eval harness
 
-`go run ./eval` (or `make eval`) runs a task suite against MCP servers with real agents, and scores each run by checking paperless-ngx's state afterwards. For now it compares this server with [paperless-ngx-mcp](https://github.com/freeformz/paperless-ngx-mcp) (#16). Once that server is retired, the suite stays as this server's end-to-end smoke and regression test, with `-baseline` comparing a run against an earlier one. Nothing in it depends on there being two servers.
+`go run ./eval` (or `make eval`) runs a task suite against MCP servers with real agents, and scores each run by checking paperless-ngx's state afterwards. It is this server's end-to-end smoke and regression test, with `-baseline` comparing a run against an earlier one. It can also compare servers: the comparison with [paperless-ngx-mcp](https://github.com/freeformz/paperless-ngx-mcp) is [opt-in](#comparing-with-paperless-ngx-mcp).
 
 Stop a run with Ctrl-C (SIGINT) or SIGTERM: the containers of runs in progress are then removed. A SIGKILL leaves them behind, and with Ryuk off (as on socktainer) nothing reaps them.
 
@@ -65,17 +65,37 @@ The seed is deterministic, so checks can name documents by title. If a task reli
 `config.yaml` lists both:
 
 - **Agents** have a `name`, a `kind` (`claude`, `codex` or `hermes`), an optional `model`, and extra `args`. Another CLI needs an adapter in `agent.go`: its command line, and a parser for its JSON events into the common metrics.
-- **Hermes** agents (`hermes.go`, #52) take either a `profile`, whose `model:` section is read from `~/.hermes` when the eval starts (so the eval follows whatever model that profile runs), or a `model` with its `provider`. Each run gets a throwaway `HERMES_HOME` whose only MCP server is the one under test, run with `-t mcp-paperless --ignore-rules`, so none of the user's profiles, memory, skills or SOUL.md are read or changed. That home doesn't see `~/.hermes/auth.json`, so the provider's key must be exported, such as `GOOGLE_API_KEY` for `gemini`. Each one-shot chat starts a gateway for its home; the run ends with `hermes gateway stop`, removes the launchd entry Hermes leaves behind, and deletes the home (several hundred MB). Run Hermes cells with `-parallel 1` on socktainer, where parallel starts can fail to create the container network.
+- **Hermes** agents (`hermes.go`) take either a `profile`, whose `model:` section is read from `~/.hermes` when the eval starts (so the eval follows whatever model that profile runs), or a `model` with its `provider`. Each run gets a throwaway `HERMES_HOME` whose only MCP server is the one under test, run with `-t mcp-paperless --ignore-rules`, so none of the user's profiles, memory, skills or SOUL.md are read or changed. That home doesn't see `~/.hermes/auth.json`, so the provider's key must be exported, such as `GOOGLE_API_KEY` for `gemini`. Each one-shot chat starts a gateway for its home; the run ends with `hermes gateway stop`, removes the launchd entry Hermes leaves behind, and deletes the home (several hundred MB). Run Hermes cells with `-parallel 1` on socktainer, where parallel starts can fail to create the container network.
 - **Servers** have a `name`, a `command` and `env`, plus `write_env` for tasks that write, and `tag_env` for tasks with a given tag (code mode runs the `processing` tasks under the call policy Hermes would use, not `NONE`). An optional `build` runs once per eval run; with `repo` and `ref`, the ref is exported with `git archive` and built there, so a pinned release is compared rather than whatever is checked out. Templates can use `{{.Root}}`, `{{.BinDir}}`, `{{.SrcDir}}`, `{{.UploadDir}}` and `{{.DownloadDir}}`. The harness sets `PAPERLESS_URL` and `PAPERLESS_TOKEN`, and no other `PAPERLESS_` variable reaches the server.
+
+## Comparing with paperless-ngx-mcp
+
+The default `config.yaml` runs only this server. The earlier comparison (`REPORT.md`) used [paperless-ngx-mcp](https://github.com/freeformz/paperless-ngx-mcp) v0.9.3. To run it again, clone that repository, copy `config.yaml` to a file of your own, add this entry under `servers`, and pass `-config`:
+
+```yaml
+  - name: classic
+    repo: ../paperless-ngx-mcp # your clone; relative paths start at this repository's root
+    ref: v0.9.3
+    build: [go, build, -o, "{{.BinDir}}/paperless-ngx-mcp", .]
+    command: ["{{.BinDir}}/paperless-ngx-mcp", mcp]
+    env:
+      PAPERLESS_MCP_DOWNLOAD_DIR: "{{.DownloadDir}}"
+```
+
+```sh
+make eval EVAL_ARGS='-config my-eval.yaml'
+```
+
+That server has no read-only mode or upload roots, so every task runs with all of its tools. The harness points it only at the throwaway paperless-ngx it starts.
 
 ## Seed
 
 `seed/seed.yaml` holds tags, correspondents, document types, custom fields and documents (inline text, or a file in `seed/`), with fixed dates and metadata. A document can also have `notes`, and a text document a `filename` (its original file name; by default its title, slugged). Bump its `version` whenever it changes: records carry it, so runs on different seeds aren't compared as if they were alike. A cell takes about a minute to start a container and load the seed before the agent runs.
 
 
-## Hermes processing tasks (#52)
+## Document processing tasks
 
-The `process-*` tasks (tag `processing`) model a fictional document-processing workflow, one step each. Every one has the same prompt, `tasks/processing-rules.md` (the skill's rules, condensed, for a made-up household), and its own queue in its `seed.yaml`:
+The `process-*` tasks (tag `processing`) exercise an automated document-processing workflow, one step each. Every one has the same prompt, `tasks/processing-rules.md` (the workflow's rules, for a made-up household), and its own queue in its `seed.yaml`:
 
 | task | queue | checked |
 |---|---|---|

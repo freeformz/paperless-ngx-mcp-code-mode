@@ -55,7 +55,7 @@ var paramFixes = []paramFix{
 		// form array with the default explode true (repeated keys), but the
 		// view reads query_params.get("fields"), the last value only, and
 		// splits it on commas. The fix sends one comma-joined value.
-		// Tracked in https://github.com/freeformz/paperless-ngx-mcp-code-mode/issues/34
+		// Tracked in https://github.com/freeformz/paperless-ngx-mcp-code-mode/issues/1
 		// (paperless-ngx limits new issues to collaborators).
 		operations: []string{"documents_list", "documents_retrieve"},
 		param:      "fields",

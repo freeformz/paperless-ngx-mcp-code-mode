@@ -1,0 +1,8 @@
+{
+  "name": "mcpb-cli",
+  "private": true,
+  "description": "Pins the official MCPB CLI that scripts/package.sh packs and validates the bundles with.",
+  "devDependencies": {
+    "@anthropic-ai/mcpb": "2.1.2"
+  }
+}

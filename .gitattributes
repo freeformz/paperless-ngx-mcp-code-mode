@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.pdf binary
+*.png binary
+# Preserve the original MIME bytes, including CRLF, on every platform.
+*.eml -text
+# Keep upstream's license text byte-for-byte, including the blank line at EOF.
+testdata/COPYING.GPL-3.0 whitespace=-blank-at-eof

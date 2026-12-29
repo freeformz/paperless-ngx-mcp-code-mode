@@ -132,14 +132,14 @@ func (c ctxReader) Read(p []byte) (int, error) {
 // to a base name without control characters, path separators, characters
 // Windows forbids or leading dots, and cut to 255 bytes keeping its
 // extension. Without a usable name in the header, it is fallback plus an
-// extension for contentType.
-func Filename(contentDisposition, contentType, fallback string) string {
+// extension for contentType. Scrub removes secrets after MIME decoding but before truncation.
+func Filename(contentDisposition, contentType, fallback string, scrub func(string) string) string {
 	if _, params, err := mime.ParseMediaType(contentDisposition); err == nil {
-		if name := sanitize(params["filename"]); name != "" {
+		if name := sanitize(scrub(params["filename"])); name != "" {
 			return name
 		}
 	}
-	return sanitize(fallback + extension(contentType))
+	return sanitize(scrub(fallback + extension(contentType)))
 }
 
 // extensions are the extensions for the types paperless returns; other

@@ -255,7 +255,7 @@ func (b *builder) params(itemParams, opParams openapi3.Parameters, where string)
 		if p.In == openapi3.ParameterInQuery && pathNames[p.Name] {
 			// drf-spectacular emits some path parameters again as query
 			// parameters; the path one wins (PRD 5.4.1). Tracked upstream
-			// in https://github.com/freeformz/paperless-ngx-mcp-code-mode/issues/19.
+			// in https://github.com/freeformz/paperless-ngx-mcp-code-mode/issues/4.
 			b.warn("%s: dropped query parameter %q, which duplicates the path parameter", where, p.Name)
 			continue
 		}
@@ -407,7 +407,7 @@ func setFlags(o *Operation, components map[string]*Schema) {
 		}
 		// The download, preview and thumb operations declare
 		// application/json but a binary string schema. Tracked upstream in
-		// https://github.com/freeformz/paperless-ngx-mcp-code-mode/issues/18.
+		// https://github.com/freeformz/paperless-ngx-mcp-code-mode/issues/3.
 		if !isJSON(r.ContentType) || (r.Schema != nil && r.Schema.Type == "string" && r.Schema.Format == "binary") {
 			o.IsBinaryResponse = true
 		}

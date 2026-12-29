@@ -9,7 +9,7 @@ import (
 )
 
 // TestDefaultMatchesReadOnly checks that the built-in policy blocks exactly
-// what PAPERLESS_MCP_READ_ONLY=true blocked before policies (#12): every
+// what PAPERLESS_MCP_READ_ONLY=true blocked before policies: every
 // write but the three POSTs that only read.
 func TestDefaultMatchesReadOnly(t *testing.T) {
 	raw, err := os.ReadFile("../../testdata/schema.json")
@@ -20,7 +20,7 @@ func TestDefaultMatchesReadOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The allow-list as #12 shipped it, written out again on purpose.
+	// The original allow-list, written out again on purpose.
 	allowed := map[string]bool{"documents_selection_data_create": true, "storage_paths_test": true, "bulk_download": true}
 	d := policy.Default()
 	blocked := 0

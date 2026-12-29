@@ -46,7 +46,7 @@ const (
 	// docker-compose.sqlite-tika.yml.
 	tikaImage      = "docker.io/apache/tika:3.3.1.0"
 	gotenbergImage = "docker.io/gotenberg/gotenberg:8.38"
-	adminUser  = "admin"
+	adminUser      = "admin"
 	// Startup is about 10s once the image is pulled; the pull is the slow part.
 	startupTimeout = 5 * time.Minute
 	// A text document takes a second or two to consume; a PDF goes

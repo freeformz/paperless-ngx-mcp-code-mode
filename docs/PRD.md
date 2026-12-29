@@ -1,11 +1,11 @@
 # PRD: paperless-ngx-mcp-code-mode
 
-Status: draft (exploratory, nothing here is final)
+Status: draft (exploratory, nothing here is final). Phases 0 to 5 are built; phase 6, the public release, is in progress.
 Date: 2026-11-26
 
 ## 1. Problem
 
-[paperless-ngx-mcp](../paperless-ngx-mcp) maps the Paperless-ngx REST API to about 129 MCP tools. It also has a server instructions string of about 15KB. Every tool definition and that string are loaded into the agent's context on every session, whatever the task. As the API keeps growing, adding tools makes this worse for every user.
+[paperless-ngx-mcp](https://github.com/freeformz/paperless-ngx-mcp) maps the Paperless-ngx REST API to more than 100 MCP tools. It also has a server instructions string of about 15KB. Every tool definition and that string are loaded into the agent's context on every session, whatever the task. As the API keeps growing, adding tools makes this worse for every user.
 
 ## 2. Goal
 
@@ -17,7 +17,7 @@ Build a **code mode** MCP server, after Cloudflare's [Code Mode](https://blog.cl
 | `describe` | Gives full detail on one operation: its typed signature, parameters, and request/response shapes. |
 | `execute` | Runs JS/TS in a sandbox against a typed `api` object and returns the result. |
 
-The agent's context then holds three small tool definitions instead of 129 large ones. Multi-step work, such as "find all untagged invoices from 2025 and tag them", runs as one script. Intermediate results stay out of the model's context.
+The agent's context then holds three small tool definitions instead of more than 100 large ones. Multi-step work, such as "find all untagged invoices from 2025 and tag them", runs as one script. Intermediate results stay out of the model's context unless the script returns, logs or throws them.
 
 ### Non-goals (v1)
 
@@ -38,10 +38,10 @@ The users are LLM agents: Claude, OpenAI and Google models, running in MCP clien
 
 | Area | Decision | Notes |
 |---|---|---|
-| Server language | Go (1.27, matching the existing repo) | |
+| Server language | Go (1.27, matching paperless-ngx-mcp) | |
 | MCP SDK / transport | `github.com/mark3labs/mcp-go`, stdio | Same as the existing server. |
 | Execute language | JavaScript, with TypeScript accepted (types stripped) | Models write it best. |
-| Sandbox | [goja](https://github.com/dop251/goja), behind an engine-neutral `sandbox.Runtime` interface (#10) | Pure Go, exposes nothing beyond ECMAScript by default, interruptible, and the Go GC manages its values. No memory limit: users bound the server's memory with their OS's tools. fastschema/qjs was dropped; see section 8. |
+| Sandbox | [goja](https://github.com/dop251/goja), behind an engine-neutral `sandbox.Runtime` interface | Pure Go, exposes nothing beyond ECMAScript by default, interruptible, and the Go GC manages its values. No memory limit: users bound the server's memory with their OS's tools. fastschema/qjs was dropped; see section 8. |
 | TS support | esbuild Go API (`api.Transform` with the TS loader) | Strips types only; no type checking. |
 | API spec source | Fetched **live** from the instance's `/api/schema/` at startup, with the processed form **cached on disk** keyed by schema hash | See section 5.1. |
 | API binding | **Typed per-operation functions**: `api.<operationId>(params?, body?)` | Generated at runtime from the spec. See 5.4.1. |
@@ -98,14 +98,14 @@ The schema doesn't depend on the requesting user: an admin, a user with no permi
 
 Input: `{ query: string, limit?: number }`. Code mode, below, is deferred; if it is built, the input gains `code`, and exactly one of `query` or `code` is required.
 
-- **Query mode** (#9, `internal/search`): a bleve index, built in memory at startup from the model rather than cached. With 3.5.1 it holds 372 documents and builds in about 20ms. A failure to build it fails startup.
+- **Query mode** (`internal/search`): a bleve index, built in memory at startup from the model rather than cached. With 3.5.1 it holds 372 documents and builds in about 20ms. A failure to build it fails startup.
   - **Operations** are indexed by: operationId, path segments, tags, parameter names, method verbs (GET as "get list retrieve", DELETE as "delete remove destroy", and so on), description, and, for the body and each 2xx response, the top-level field names (a paginated list unwrapped to its item type), the names of the components they are, and the string enum values of those fields and of the parameters, following one reference (so `bulk_edit` is found by `MethodEnum`'s `add_tag`). **Schemas** are indexed by name only, for `describe`'s suggestions.
   - Identifiers are split into words at `_`, `/`, punctuation, case changes and acronym ends (`AISuggestions` is "ai suggestions"). Each name field is indexed twice: stemmed with bleve's `en` analyzer for match queries, and lowercased only, with stop words kept, for fuzzy and prefix queries. Names weigh 3, parameters and verbs 2, the description 1.
   - Each query word is a disjunction of a match query, a fuzzy query (1 edit for 4 or 5 letters, 2 for 6 or more, first letter fixed, so a typo in the first letter or a transposition may miss) and a prefix query (3 letters or more). Operations matching every word come first, then those matching some. An exact operationId ranks first. Ties are broken by id.
   - Input: `{query, limit?}`. `limit` is 1 to 50, default 10. A query with no words, over 10 words or over 200 characters is an error; no hits is a normal result that suggests other words.
   - Output is plain text, one operation per line, best first: `operationId METHOD path — description`, the description's first line cut to about 100 characters (no operation in 3.5.1 has a summary), then `[write]`, `[blocked]` (some call policy refuses every call of it) and `[deprecated]` where they apply. There is no score.
   - `testdata/golden/search.txt` holds the top 5 of a set of typical queries, and the test asserts each finds its expected operation in the top 3 ("add tag" → `bulk_edit` in the top 5).
-- **Code mode (deferred, #15 and #31):** to be built only if the evaluation (#16) shows agents need structural queries over the spec that query mode and `describe` can't answer. #31 decides between JS and CEL for it. As planned, JS runs in a sandbox using the *search* binding profile:
+- **Code mode (deferred, #6 and #5):** to be built only if the evaluation shows agents need structural queries over the spec that query mode and `describe` can't answer. #5 decides between JS and CEL for it. As planned, JS runs in a sandbox using the *search* binding profile:
   - It gets a frozen, read-only `spec` global with the normalized model: `spec.operations` keyed by operationId, and `spec.schemas`.
   - It gets `fuzzy(q, limit?)`, backed by the bleve index.
   - It has no `api` object and no files.
@@ -144,9 +144,9 @@ Input: `{ code: string }`. The code is the body of an async function: top-level 
 - `api.request(method, path, params?, body?)`: **not in v1.** It is kept as an option if the typed functions turn out to be insufficient.
 - `console.log/info/debug/warn/error` output is captured.
 - `sleep(ms)` is bounded by the wall-time limit. It is useful for polling `tasks`. A negative, NaN or infinite `ms` throws `RangeError`.
-- Shims for what goja lacks: `setTimeout`/`clearTimeout`, `structuredClone` (with Map, Set, Date and cycles), and an en-US `Number.prototype.toLocaleString` (goja's throws for a locale argument). `Intl`, `URL`, `TextEncoder` and `crypto` wait for a need; the evaluation (#16) showed none.
+- Shims for what goja lacks: `setTimeout`/`clearTimeout`, `structuredClone` (with Map, Set, Date and cycles), and an en-US `Number.prototype.toLocaleString` (goja's throws for a locale argument). `Intl`, `URL`, `TextEncoder` and `crypto` wait for a need; the evaluation showed none.
 
-**Binary** (`internal/files`, #14):
+**Binary** (`internal/files`):
 - **Downloads** (`internal/files`). Operations with `isBinaryResponse` stream the response body to disk and return `{path, contentType, bytes, filename}` (`DownloadedFile`). So does any other operation whose 2xx response has a body with a `Content-Type` that isn't JSON; the server also logs a warning, since the schema said JSON (report it upstream, 5.7).
   - Each download gets a new folder with a random name, so the layout is `<dir>/<random>/<filename>`: names never collide and nothing is overwritten. Folders are created 0700 and files 0600.
   - `filename` comes from `Content-Disposition` (`filename*` first). It is cut to a base name, without control characters, path separators, characters Windows forbids or leading dots, and to 255 bytes, keeping the extension. Paperless 3.5.1 names downloads and previews `<created> <title>.<ext>`, thumbnails `<id, 7 digits>.webp` and `bulk_download` `documents.zip`. Without a usable name, it is the operationId and the path parameters plus an extension for the content type, such as `documents_thumb_retrieve-42.webp`.
@@ -174,8 +174,8 @@ Every operation is called as `api.<operationId>(params?, body?)` and returns a P
 - **Validation before sending** (`internal/binding`): parameters and the body are checked recursively against the model for unknown keys, missing required fields, types, enums and `null` where it isn't allowed; `oneOf`/`anyOf` pass if any branch does. Types are strict, with no coercion: `"42"` is not an integer, and every item of an integer array is checked. That matters because paperless's `ObjectFilter` ignores a whole `tags__id__all` (and similar) filter with a non-integer in it, so a typo would otherwise match every document (see 5.7). Formats, patterns, lengths and ranges are left to paperless. A body passed to an operation without one is an error, as is a missing required body. No request is sent when validation fails.
 - **Did you mean:** suggestions are up to 3 names within 2 edits, closest first (only for names of 3 letters or more), or, when none is, names sharing a prefix of 4 letters or more. Reading an operation `api` doesn't have throws a `TypeError` with suggestions (`api.documnets_list is not an operation; did you mean api.documents_list?`): `api` is a frozen `Proxy`, whose message comes from the sandbox's synchronous `Config.Missing` hook. `then` and `toJSON` are let through, so awaiting or serializing `api` works.
 - **Return values:**
-  - JSON responses are returned parsed.
-  - Paginated list operations return paperless's envelope `{count, next, previous, results}` unchanged.
+  - JSON responses are returned parsed, with the token redactions described under Isolation.
+  - Paginated list operations return paperless's envelope `{count, next, previous, results}` with the same redactions.
   - Binary responses return `{path, contentType, bytes, filename}` (see **Binary** above).
   - `204 No Content` and an empty 200 return `null`.
   - Responses aren't checked against their schemas: one that disagrees with the spec isn't something the script can fix.
@@ -183,7 +183,7 @@ Every operation is called as `api.<operationId>(params?, body?)` and returns a P
   - A non-2xx response throws an `ApiError` with `status`, `operationId`, `method`, `path` and `body` (parsed if JSON, else text cut to 4KiB), and a message such as `documents_retrieve: 404 Not Found: {"detail":"…"}`. A failure to get a response at all (connection refused, timeout, DNS) is an `ApiError` with `status: 0`. Nothing is retried. The token is removed from every message and body.
   - A validation failure throws one `ValidationError` with `operationId` and `problems`, each `{path, message, suggestions?}`, such as `{path: "params.tags__id__all[1]", message: "must be an integer, got the string \"x\""}`.
   - A call that a call policy refuses throws one `RefusedError` with `operationId`, `refusals` (each `{policy, message}`) and, when the arguments are also invalid, `problems` as in `ValidationError`.
-  - What needs #14 throws a `NotSupportedError` with `operationId` and `reason`, after validation and the call policies, so a refused or invalid call reports that first.
+  - What binary I/O doesn't support throws a `NotSupportedError` with `operationId` and `reason`, after validation and the call policies, so a refused or invalid call reports that first.
 
 The examples below use real operationIds from the paperless-ngx 3.5 schema.
 
@@ -237,7 +237,7 @@ return { untagged: untagged.length, downloaded: file.path, taskId };
 api.documents_partial_update(params: { id: number }, body: PatchedDocumentRequest): Promise<Document>
 ```
 
-**The tool** (`internal/server`, #13):
+**The tool** (`internal/server`):
 - Its input is `{code: string}`. Its description gives the configured limits and the error classes a script can catch with `instanceof`.
 - Annotations: `openWorldHint: true` and `idempotentHint: false`. When the call policies refuse every operation that isn't `op.onlyReads`, whatever its arguments (as the default does), it also has `readOnlyHint: true` and `destructiveHint: false`; otherwise `destructiveHint: true`.
 - `server.Options.Runtime` is the sandbox with the binding installed. `main` builds it from `cfg.Exec` and gives the binding `cfg.Policies`. The MCP request's context is the run's parent, so cancelling the request stops the script.
@@ -245,13 +245,19 @@ api.documents_partial_update(params: { id: number }, body: PatchedDocumentReques
 
 **Isolation:**
 - There is no `fetch`, no network, no filesystem and no environment access in the sandbox.
-- The token never enters the sandbox.
+- The server never puts its token in the sandbox. The host adds it to requests, and replaces the following with `[REDACTED]` before a script sees a response, since paperless returns tokens from some operations:
+  - the configured token, where a JSON string value or object key contains it, and in error bodies, error messages and download metadata;
+  - `auth_token` from `profile_retrieve` and `profile_partial_update`;
+  - `token` from `token_create`;
+  - the whole result of `profile_generate_auth_token_create`.
+
+  This is not a secret filter: responses can hold other sensitive data (document contents, personal data, other credentials), and a downloaded file's bytes are saved unchanged. A script that copies a redacted field back to Paperless will write the literal `[REDACTED]`. Redaction doesn't undo a write: an allowed `profile_generate_auth_token_create` still replaces the token, so the configured one stops working.
 - A fresh goja VM is created for every call; no state persists between executions. At most 4 executes run at once; one waiting for a slot spends its own wall time waiting.
 - A script reaches only the ECMAScript built-ins, goja's `GoError`, and what the prelude defines. `testdata/golden/sandbox-globals.txt` lists every reachable global with the members of each and of its prototype, and a test fails when the list changes. Host function paths and error classes can't reuse any of those names.
 - `clearTimeout` cancels the pending timer, so a cleared timer doesn't keep a stuck script waiting.
 - Source maps are only loaded by our own loader; goja's default follows `//# sourceMappingURL=` to the filesystem.
 
-**Pipeline** (`internal/sandbox`, #10):
+**Pipeline** (`internal/sandbox`):
 - esbuild strips TypeScript (target ES2022, async generators compiled down since goja lacks them). The code is wrapped as the body of an async function expression *before* the transform, so top-level `await` and `return` work.
 - A JavaScript prelude defines `console`, `sleep`, the shims, the error classes and the host functions, and keeps the host object in a closure the script can't reach.
 - Host functions return promises. Each call runs on a goroutine and is settled on the VM's goroutine by a small event loop of our own (goja_nodejs's installs a filesystem `require`). At most 4 calls are in flight per execute, so `Promise.all` over many items can't flood paperless. Arguments and results cross as JSON strings, so no engine values reach Go.
@@ -358,17 +364,17 @@ Known so far, from the 3.5 schema:
 - `documents_download_retrieve`, `documents_preview_retrieve` and `documents_thumb_retrieve` declare an `application/json` 2xx response, although they return file bytes. Their schema is `{type: string, format: binary}`, so `isBinaryResponse` is still right without a workaround.
 - The `documents_notes_*` operations declare `id` as both a path parameter and a query parameter.
 - Several views' docstrings describe their implementation, not the operation, and drf-spectacular publishes them as the description of every operation of the view: "Mixin to add document count to queryset…" (28 operations), "Pass a user object to serializer" (22), "Prefetch Django-Guardian permissions…" (13) and "Build a children map once…" (`tags_list`). `internalDocstrings` in `internal/spec/fixes.go` drops them at `Build`, so they neither show in `describe` nor skew search; `TestDocFixesStillNeeded` fails once the fixture lacks one. Upstream: [paperless-ngx#14973](https://github.com/paperless-ngx/paperless-ngx/issues/14973).
-- `fields` on `documents_list` and `documents_retrieve` is declared as an array with the default `explode: true` (repeated keys), but the view reads one comma-joined value: `?fields=id&fields=title` returns only `title`. `internal/spec/fixes.go` sets `explode: false`; `TestSchemaFixesStillNeeded` fails once the fixture is fixed. Tracked in [#34](https://github.com/freeformz/paperless-ngx-mcp-code-mode/issues/34), to file upstream.
-- Not a schema mismatch, but reported the same way: `tags__id__all`, `tags__id__in` and `tags__id__none` (paperless's `ObjectFilter`) ignore a value list with a non-integer in it and return every document, where the other id filters return 400. The binding's strict integer checks stop this before sending. Tracked in [#35](https://github.com/freeformz/paperless-ngx-mcp-code-mode/issues/35), to file upstream.
+- `fields` on `documents_list` and `documents_retrieve` is declared as an array with the default `explode: true` (repeated keys), but the view reads one comma-joined value: `?fields=id&fields=title` returns only `title`. `internal/spec/fixes.go` sets `explode: false`; `TestSchemaFixesStillNeeded` fails once the fixture is fixed. Tracked in [#1](https://github.com/freeformz/paperless-ngx-mcp-code-mode/issues/1), to file upstream.
+- Not a schema mismatch, but reported the same way: `tags__id__all`, `tags__id__in` and `tags__id__none` (paperless's `ObjectFilter`) ignore a value list with a non-integer in it and return every document, where the other id filters return 400. The binding's strict integer checks stop this before sending. Tracked in [#2](https://github.com/freeformz/paperless-ngx-mcp-code-mode/issues/2), to file upstream.
 - `trash_list` and `trash_create` declare no response body, but `GET /api/trash/` returns a paginated list of documents and `POST` returns `{result, doc_ids}`, so `api.paginate("trash_list")` was refused and both returned `Promise<void>`. `internal/spec/fixes.go` gives them those responses; `TestSchemaFixesStillNeeded` fails once the fixture declares them. Fixed upstream after 3.5.1: [paperless-ngx#14916](https://github.com/paperless-ngx/paperless-ngx/pull/14916).
 - `MailRuleRequest.action_parameter` and `PatchedMailRuleRequest.action_parameter` have `minLength: 1` and `default: ""`, which makes the document invalid. The serializer lacks `allow_blank=True`, so the API rejects `""` although it returns `""` for a rule created without the field (reproduced on `dev`). `internal/spec/fixes.go` drops the `minLength`. Upstream: [paperless-ngx#14961](https://github.com/paperless-ngx/paperless-ngx/issues/14961).
 
 ## 6. Non-functional requirements
 
-- **Context cost:** the three tool definitions together with the instructions should total under about 2k tokens. Measure this against the existing server and record both numbers. With #32, `describe`'s definition is 793 bytes, `search`'s 632 bytes, `execute`'s 893 bytes (with the default limits) and the instructions 967 bytes: 3,285 bytes, about 820 tokens. `TestBudget` logs them and caps each one. The eval harness measures every server's definitions on each run, from `tools/list` and the instructions: paperless-ngx-mcp v0.9.3 has 131 tools in 183,334 bytes (about 46k tokens), against code mode's 3,372 bytes (about 840).
+- **Context cost:** the three tool definitions together with the instructions should total under about 2k tokens. Measure this against the existing server and record both numbers. With call policies, `describe`'s definition is 793 bytes, `search`'s 632 bytes, `execute`'s 893 bytes (with the default limits) and the instructions 967 bytes: 3,285 bytes, about 820 tokens. `TestBudget` logs them and caps each one. The eval harness measures every server's definitions on each run, from `tools/list` and the instructions: paperless-ngx-mcp v0.9.3 has 131 tools in 183,334 bytes (about 46k tokens), against code mode's 3,372 bytes (about 840).
 - **Startup:** a warm cache starts in under about 1s, excluding the schema fetch. A cold cache starts in under about 5s.
 - **Build:** pure Go with `CGO_ENABLED=0`. Cross-compiles for darwin, linux and windows on amd64 and arm64, like the existing goreleaser setup.
-- **Security:** follows the isolation rules in 5.4. Redirects are never followed: a 3xx is an error that names where `PAPERLESS_URL` redirects. The client refuses any request outside `PAPERLESS_URL`'s origin, and ignores `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`, so the token goes nowhere else. A caller's own `Accept` header gets the pinned `version` added to each media range that lacks one. The token is redacted from logs and errors.
+- **Security:** follows the isolation rules in 5.4. Redirects are never followed: a 3xx is an error that names where `PAPERLESS_URL` redirects. The client refuses any request outside `PAPERLESS_URL`'s origin, and ignores `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`, so the token goes nowhere else. A caller's own `Accept` header gets the pinned `version` added to each media range that lacks one. The token is redacted from logs and errors, and tokens from responses as 5.4 describes.
 - **Tests:** `go test -race`. Unit and golden tests use `testdata/schema.json`, generated from the pinned paperless-ngx release image. Golden tests cover the normalized model, the generated `.d.ts`, `describe`'s output, and the search ranking for a set of canonical queries. Anything that depends on how paperless actually behaves (requests, validation against real responses, binary I/O, auth) runs against that image, started with testcontainers-go by `internal/paperlesstest`, rather than a hand-written mock. These tests need a Docker-compatible runtime and skip without one or under `-short`; CI always runs them.
 
 ## 7. Phased plan
@@ -394,12 +400,12 @@ Exit: `describe` works for every operation in the fixture, and a second startup 
 - Golden ranking tests, for example "add tag" ranks the bulk edit operation in the top 3, "trash" ranks trash, and a typo such as "corespondent" still matches.
 
 **Phase 3: Sandbox and `execute` (JSON operations)**
-- The goja runtime, with one fresh VM per call (#10).
+- The goja runtime, with one fresh VM per call.
 - esbuild TS stripping and the async-function wrapper.
 - The typed `api` binding, host-side validation, `ApiError` and `paginate`.
 - Read-only mode, all limits, result capture and truncation that keeps the JSON valid.
 
-Exit: end-to-end scripts against the mock server, plus a manual smoke test against a real instance.
+Exit: end-to-end scripts against the real image, plus a manual smoke test against a real instance.
 
 **Phase 4: Binary I/O**
 - Download operations save to the download directory.
@@ -407,25 +413,29 @@ Exit: end-to-end scripts against the mock server, plus a manual smoke test again
 - Temporary directory cleanup on shutdown.
 
 **Phase 5: Evaluation and packaging**
-- Run a task suite against both servers, for example: find documents by date and tag, retag in bulk, set a custom field, create a workflow, download a PDF. Compare success rate, tokens per task and tool-call count. The harness is `eval/` (#16; see `eval/README.md`): each run gets a fresh paperless-ngx with a fixed seed, an agent CLI (`claude -p` with Sonnet and Haiku, `codex exec` with GPT, and Hermes Agent's `hermes chat` with the model of a Hermes profile (#52)) confined to one MCP server, and is scored only by CEL checks over the API state afterwards. The `process-*` tasks mirror Hermes's Paperless processing skill, and code mode runs them under the call policy Hermes would use. Tasks, agents and servers are data, so the suite outlives the comparison: once paperless-ngx-mcp is retired it stays as this server's end-to-end smoke and regression suite, compared against a baseline run.
-- Whether Hermes can switch: code mode's write tasks must pass at least as often as the old server's with Sonnet.
-- Decide from the results whether to build `search` code mode, add `api.request`, or add curated overlays. The first full run (2026-12-08, `eval/REPORT.md`) settled these: 216 runs, every one passing on both servers; Hermes may switch; code mode, `api.request`, overlay notes and new globals all wait for evidence; `(params, body)` stays.
-- goreleaser and an MCPB manifest (#17). Pushing a `v*` tag runs `.github/workflows/release.yml`: goreleaser runs vet and the whole test suite, including the Docker tests, then builds `CGO_ENABLED=0` binaries for darwin, linux and windows on amd64 and arm64, with archives and checksums. `scripts/mcpb.sh` then packs one MCPB bundle per platform from `manifest.json`. The bundle exposes the URL, token, policies, download directory and a single upload directory. MCPB expands a multi-select only into `args`, not `env`, so more than one upload directory needs `PAPERLESS_MCP_UPLOAD_DIRS`. An optional setting left blank arrives as `""`, which the config treats as unset; an empty policy list means the default. goreleaser's version is pinned in `.mise.toml`. There is no Docker image.
+- Run a task suite against both servers, for example: find documents by date and tag, retag in bulk, set a custom field, create a workflow, download a PDF. Compare success rate, tokens per task and tool-call count. The harness is `eval/` (see `eval/README.md`): each run gets a fresh paperless-ngx with a fixed seed and an agent CLI (`claude -p`, `codex exec` or Hermes Agent's `hermes chat`) confined to one MCP server, and is scored only by CEL checks over the API state afterwards. The `process-*` tasks exercise a document-processing workflow under a restrictive call policy. Tasks, agents and servers are data, so the suite outlives the comparison: it is this server's end-to-end smoke and regression suite, compared against a baseline run. The paperless-ngx-mcp comparison is opt-in.
+- Decide from the results whether to build `search` code mode, add `api.request`, or add curated overlays. The first full run (2026-12-08, `eval/REPORT.md`) settled these: 216 runs, every one passing on both servers; code mode, `api.request`, overlay notes and new globals all wait for evidence; `(params, body)` stays.
+- goreleaser and an MCPB manifest. Pushing a `v*` tag runs `.github/workflows/release.yml`, which runs `scripts/package.sh`: goreleaser (with vet and the whole test suite, including the Docker tests, as its hooks) builds `CGO_ENABLED=0` binaries for darwin, linux and windows on amd64 and arm64 and their archives, `scripts/mcpb.sh` packs one MCPB bundle per platform from `manifest.json`, `checksums.txt` covers archives and bundles, and `scripts/verify-release.sh` checks them all. The workflow publishes exactly those files. The bundle exposes the URL, token, policies, download directory and a single upload directory. MCPB expands a multi-select only into `args`, not `env`, so more than one upload directory needs `PAPERLESS_MCP_UPLOAD_DIRS`. An optional setting left blank arrives as `""`, which the config treats as unset; an empty policy list means the default. goreleaser's version is pinned in `.mise.toml`.
+
+**Phase 6: Public release**
+- Public repository, with a read-only getting-started guide, a migration guide from paperless-ngx-mcp (`docs/migration.md`), `CONTRIBUTING.md`, `SECURITY.md` (private vulnerability reporting through GitHub), `CODE_OF_CONDUCT.md`, and issue and pull request templates.
+- The first public release is 0.1.0. The project stays exploratory: before 1.0, tools, configuration and defaults may change in any release.
+- A Docker image, `ghcr.io/freeformz/paperless-ngx-mcp-code-mode`, runs as a non-root user and serves MCP over stdio with the `mcp` argument. A stable tag `vX.Y.Z` publishes the image tag `X.Y.Z`, and `X.Y` and `latest` follow the highest final version; a release candidate `vX.Y.Z-rc.N` publishes only `X.Y.Z-rc.N`. The image is `linux/amd64` and `linux/arm64`, and keeps its schema cache in `/cache`.
 
 **Later (deferred): `search` code mode**
-- #31: choose JS or CEL for it.
-- #15: the search binding profile, with the `spec` global and `fuzzy()`, and the `spec` shape documented in the tool description.
+- #5: choose JS or CEL for it.
+- #6: the search binding profile, with the `spec` global and `fuzzy()`, and the `spec` shape documented in the tool description.
 
 ## 8. Risks and open questions
 
 | Risk or question | Mitigation or next step |
 |---|---|
-| The sandbox engine | Settled in #10 on goja, after probing fastschema/qjs, modernc.org/quickjs and goja, and surveying Lua, Starlark, Risor v3 and others. fastschema/qjs v0.0.6 (no release since 2025-10) has no working interrupt ([fastschema/qjs#27](https://github.com/fastschema/qjs/issues/27)) and panics on cancellation, exposes the WASI filesystem and `std`/`os` with no way to turn them off ([#31](https://github.com/fastschema/qjs/issues/31), [#45](https://github.com/fastschema/qjs/issues/45)), leaks on `Close` ([PR #51](https://github.com/fastschema/qjs/pull/51)), breaks with wazero v1.12 ([PR #50](https://github.com/fastschema/qjs/pull/50)), and races when a promise is resolved from another goroutine. goja beat modernc.org/quickjs on GC-managed values (quickjs needs manual `Dup`/`Free`, and one missed `Free` leaks the VM's heap), async stack traces, native source maps and speed under `-race`. Its gaps are covered: the regex timeout, the stack cap, async generators compiled down by esbuild, and the `toLocaleString` shim. modernc.org/quickjs stays the fallback behind the same `sandbox.Runtime` interface. |
+| The sandbox engine | Settled on goja, after probing fastschema/qjs, modernc.org/quickjs and goja, and surveying Lua, Starlark, Risor v3 and others. fastschema/qjs v0.0.6 (no release since 2025-10) has no working interrupt ([fastschema/qjs#27](https://github.com/fastschema/qjs/issues/27)) and panics on cancellation, exposes the WASI filesystem and `std`/`os` with no way to turn them off ([#31](https://github.com/fastschema/qjs/issues/31), [#45](https://github.com/fastschema/qjs/issues/45)), leaks on `Close` ([PR #51](https://github.com/fastschema/qjs/pull/51)), breaks with wazero v1.12 ([PR #50](https://github.com/fastschema/qjs/pull/50)), and races when a promise is resolved from another goroutine. goja beat modernc.org/quickjs on GC-managed values (quickjs needs manual `Dup`/`Free`, and one missed `Free` leaks the VM's heap), async stack traces, native source maps and speed under `-race`. Its gaps are covered: the regex timeout, the stack cap, async generators compiled down by esbuild, and the `toLocaleString` shim. modernc.org/quickjs stays the fallback behind the same `sandbox.Runtime` interface. |
 | The drf-spectacular schema is incomplete for the document filter query parameters | Measure against the fixture. Add a curated overlay to fill gaps. Host-side unknown-parameter rejection depends on the spec being accurate. |
 | The schema may differ by user or permissions | Checked on 3.5.1: it doesn't (admin, no-permission user and anonymous are byte-identical). The cache is keyed by schema hash anyway. |
 | Size of binary and dependencies (bleve, esbuild, goja) | Not a priority. Check for surprises only when the dependencies land. |
 | Models may not know paperless semantics, even with the spec | Short per-operation notes from the overlay. The phase 5 evaluation (`eval/REPORT.md`) found no failure that needed one; the nearest candidate is the workflow trigger types. |
 | How large typical `describe` output is for big serializers (Document, Workflow) | Depth-limited inlining, default depth 1, no cap (see 5.3). `testdata/golden/signatures.txt` shows depths 0 to 2: depth 1 inlines `Document` (about 2.5KB for `documents_partial_update`). The largest outputs are `documents_list` (5.2KB at any depth) and `SearchResult` (9.4KB at depth 1). The whole `api.d.ts` is about 134KB for 3.5.1, and is never sent whole. Revisit with usage data. |
-| POST operations that only read | Settled in #12: an explicit allow-list by operationId (5.4). |
+| POST operations that only read | Settled: an explicit allow-list by operationId (5.4). |
 | The spec misdeclares some response content types (for example downloads declared as JSON) | Their schemas say `format: binary`, which `isBinaryResponse` uses; also detect binary responses from the `Content-Type` at runtime. Report upstream (5.7). |
 | Ergonomics of the positional `(params, body)` call shape for models | Kept: in the phase 5 evaluation no run confused `params` and `body` (`eval/REPORT.md`). The alternative was a single object with a reserved `body` key. |

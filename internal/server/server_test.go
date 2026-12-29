@@ -451,7 +451,7 @@ func TestSummary(t *testing.T) {
 }
 
 // goldenNames are described in describe.txt. They leave out the read-only
-// POSTs #12 may allow, whose notes will change.
+// POSTs, whose notes depend on policy.
 var goldenNames = []string{
 	"bulk_edit",
 	"documents_download_retrieve",

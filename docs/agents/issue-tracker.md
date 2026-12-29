@@ -16,7 +16,7 @@ Infer the repo from `git remote -v`; `gh` does this automatically when run insid
 
 ## Ordering work
 
-Work items are also tracked in the GitHub project "paperless-ngx-mcp-code-mode" (owner `freeformz`, number 3). Each item has a **Phase** field matching the phases in `docs/PRD.md`. Work items in **Order**. When creating an issue, add it to the project and set Phase:
+Contributors need only GitHub Issues. Maintainers with access also track work in the GitHub project "paperless-ngx-mcp-code-mode" (owner `freeformz`, number 3). Each item has a **Phase** field matching the phases in `docs/PRD.md`. Work items in **Order**. When triaging an issue as a maintainer, add it to the project and set Phase and Order:
 `gh project item-add 3 --owner freeformz --url <issue-url>`.
 
 ## Pull requests as a triage surface

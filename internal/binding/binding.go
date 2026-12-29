@@ -222,7 +222,7 @@ func (b *Binding) call(ctx context.Context, op *spec.Operation, args json.RawMes
 		// The schema says JSON, so the schema is wrong; report it upstream
 		// (PRD 5.7). The file is still the answer.
 		b.opts.Logger.Warn("an operation the schema says returns JSON returned a file; the schema may be wrong",
-			"operation", op.ID, "content_type", ct)
+			"operation", op.ID, "content_type", b.client.Scrub(ct))
 		return b.download(ctx, op, req, resp, body)
 	}
 	data, err := io.ReadAll(body)
@@ -235,7 +235,7 @@ func (b *Binding) call(ctx context.Context, op *spec.Operation, args json.RawMes
 	if !json.Valid(data) {
 		return nil, b.apiError(op, req, resp.StatusCode, "the response is not valid JSON", nil)
 	}
-	return data, nil
+	return b.redact(op, data)
 }
 
 // download saves a file response's body r to the download directory and
@@ -244,8 +244,10 @@ func (b *Binding) download(ctx context.Context, op *spec.Operation, req *http.Re
 	if b.opts.Downloads == nil {
 		return nil, notSupported(op, op.ID+" returns a file, and no download directory is configured")
 	}
-	ct := resp.Header.Get("Content-Type")
-	name := files.Filename(resp.Header.Get("Content-Disposition"), ct, fallbackName(op, req))
+	// The headers reach the script in the result, so the token is scrubbed
+	// from them: from the name before the file gets it, so the path matches.
+	ct := b.client.Scrub(resp.Header.Get("Content-Type"))
+	name := files.Filename(resp.Header.Get("Content-Disposition"), ct, fallbackName(op, req), b.client.Scrub)
 	path, n, err := b.opts.Downloads.Save(ctx, r, name)
 	if err != nil {
 		return nil, b.apiError(op, req, 0, "saving the response: "+b.client.Scrub(err.Error()), nil)
@@ -285,7 +287,7 @@ func (b *Binding) errorResponse(op *spec.Operation, req *http.Request, resp *htt
 	var body any = nil
 	var quoted string
 	var compact bytes.Buffer
-	if json.Valid([]byte(text)) && json.Compact(&compact, []byte(text)) == nil {
+	if clean, err := b.client.ScrubJSON([]byte(text)); err == nil && json.Compact(&compact, clean) == nil {
 		body = json.RawMessage(compact.Bytes())
 		quoted = compact.String()
 	} else {

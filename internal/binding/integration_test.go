@@ -83,7 +83,7 @@ try { await api.tags_retrieve({ id: 99999 }); } catch (e) {
 
 	t.Run("a bad filter id is rejected before sending", func(t *testing.T) {
 		// paperless would ignore the whole filter and return every document;
-		// see https://github.com/freeformz/paperless-ngx-mcp-code-mode/issues/35.
+		// see https://github.com/freeformz/paperless-ngx-mcp-code-mode/issues/2.
 		check(t, b, `
 try { await api.documents_list({ tags__id__all: [1, "x"] }); } catch (e) { return [e.name, e.problems.map((p) => p.path)]; }
 `, `["ValidationError",["params.tags__id__all[1]"]]`)
@@ -91,7 +91,7 @@ try { await api.documents_list({ tags__id__all: [1, "x"] }); } catch (e) { retur
 
 	t.Run("trash responses are typed", func(t *testing.T) {
 		// The 3.5.1 schema declares no response for either trash operation;
-		// internal/spec/fixes.go supplies them (#45).
+		// internal/spec/fixes.go supplies them.
 		check(t, b, `
 const doc = (await api.documents_list({ page_size: 1 })).results[0];
 await api.documents_destroy({ id: doc.id });
@@ -246,6 +246,33 @@ return [Array.isArray(sel.selected_tags), typeof path, zip];
 		}
 		if after := string(mustRunScript(t, ro, state).Result); after != before {
 			t.Errorf("state changed:\nbefore %s\nafter  %s", before, after)
+		}
+	})
+
+	// Last: generating a new API token ends the one the tests use.
+	t.Run("credentials never reach the script", func(t *testing.T) {
+		// The token in a document stands for any response that echoes it.
+		in.UploadText(t, "echo.txt", "echo "+in.Token)
+		run := func(code string) string {
+			t.Helper()
+			res := mustRunScript(t, b, code)
+			// Never print the result: it may hold the token.
+			if strings.Contains(string(res.Result), in.Token) {
+				t.Fatal("the result holds the server's token")
+			}
+			return string(res.Result)
+		}
+		got := run(`
+const profile = await api.profile_retrieve();
+const patched = await api.profile_partial_update({}, { first_name: "Redacted" });
+const docs = await api.documents_list({ title__icontains: "echo" });
+return [profile.auth_token, patched.auth_token, patched.first_name, typeof profile.is_mfa_enabled, docs.results.map((d) => d.content.trim())];
+`)
+		if want := `["[REDACTED]","[REDACTED]","Redacted","boolean",["echo [REDACTED]"]]`; got != want {
+			t.Error("unexpected profile and document results")
+		}
+		if got := run(`return await api.profile_generate_auth_token_create();`); got != `"[REDACTED]"` {
+			t.Error("the generated token isn't redacted")
 		}
 	})
 }

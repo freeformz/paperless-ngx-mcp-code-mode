@@ -1,5 +1,6 @@
 name: CI
 
+# No path filters: the embedded JavaScript, manifest.json and the packaging files matter as much as the Go code.
 on:
   push:
     branches: [main]
@@ -8,56 +9,121 @@ on:
 
 permissions:
   contents: read
-  # paths-filter lists PR files through the API, which a private repo only allows with this.
-  pull-requests: read
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: dorny/paths-filter@v4
-        id: changes
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          filters: |
-            go:
-              - '**/*.go'
-              - 'go.mod'
-              - 'go.sum'
-              - 'Makefile'
-              - '.mise.toml'
-              - 'testdata/**'
-              - 'eval/**'
-              - '.github/workflows/ci.yml'
+          persist-credentials: false
 
       # Go and staticcheck versions come from .mise.toml; nothing else pins them.
-      - uses: jdx/mise-action@v5
-        if: steps.changes.outputs.go == 'true'
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
 
-      - name: Vet
-        if: steps.changes.outputs.go == 'true'
-        run: go vet ./...
-
-      - name: Staticcheck
-        if: steps.changes.outputs.go == 'true'
-        run: staticcheck ./...
-
-      - name: Test
-        if: steps.changes.outputs.go == 'true'
-        run: go test -race -coverprofile=coverage.out ./...
-
-      - name: Check coverage
-        if: steps.changes.outputs.go == 'true'
+      - name: Check formatting
         run: |
-          coverage=$(go tool cover -func=coverage.out | grep total | awk '{print $3}' | sed 's/%//')
-          echo "Total coverage: ${coverage}%"
-          threshold=70
-          if [ "$(echo "$coverage < $threshold" | bc -l)" -eq 1 ]; then
-            echo "::error::Coverage ${coverage}% is below the ${threshold}% threshold"
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "::error::gofmt needed: $unformatted"
             exit 1
           fi
 
-      - name: Build
-        if: steps.changes.outputs.go == 'true'
-        run: CGO_ENABLED=0 go build -o /dev/null ./cmd/paperless-ngx-mcp-code-mode
+      - name: Vet
+        run: go vet ./...
+
+      - name: Staticcheck
+        run: staticcheck ./...
+
+      # The tests that run paperless-ngx in containers skip when Docker isn't usable, so any skip fails the job.
+      - name: Test
+        shell: bash
+        run: |
+          go test -race -count=1 -v -coverprofile=coverage.out ./... 2>&1 | tee test.log
+          if grep -E '^ *--- SKIP:' test.log; then
+            echo "::error::Tests were skipped; every test, including the Docker ones, must run here"
+            exit 1
+          fi
+
+      - name: Check coverage
+        run: |
+          coverage=$(go tool cover -func=coverage.out | awk '/^total:/ { sub(/%/, "", $3); print $3 }')
+          echo "Total coverage: ${coverage}%"
+          if ! awk -v c="$coverage" 'BEGIN { exit !(c != "" && c + 0 >= 70) }'; then
+            echo "::error::Coverage ${coverage}% is below the 70% threshold"
+            exit 1
+          fi
+
+      - name: Build without cgo
+        run: CGO_ENABLED=0 go build ./...
+
+  portable:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
+        with:
+          install_args: go
+
+      - name: Vet
+        run: go vet ./...
+
+      # -short skips the container tests, which these runners can't run. On Windows, eval (the development-only
+      # evaluation harness, which isn't shipped) is left out: its tests execute shell scripts as stand-in agent CLIs.
+      - name: Test
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            go test -short -count=1 ./cmd/... ./internal/...
+          else
+            go test -short -count=1 ./...
+          fi
+
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Go and goreleaser versions come from .mise.toml.
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Package and verify a snapshot
+        run: scripts/package.sh
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: snapshot
+          # The artifact is rooted at dist's contents: artifacts.json and the binaries' directories.
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  images:
+    needs: package
+    permissions:
+      contents: read
+    uses: ./.github/workflows/images.yml
+    with:
+      version: 0.0.0-dev
+      publish: false
+      latest: false
+      build-artifact: snapshot

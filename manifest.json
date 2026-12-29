@@ -18,7 +18,7 @@
     "paperless_token": {
       "type": "string",
       "title": "Paperless-ngx API token",
-      "description": "Generate one in Paperless-ngx under Settings > Administration > Auth Tokens.",
+      "description": "Copy the API auth token from My Profile in Paperless-ngx. Use a dedicated account with limited permissions.",
       "required": true,
       "sensitive": true
     },
