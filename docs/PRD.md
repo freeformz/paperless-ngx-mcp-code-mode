@@ -276,7 +276,7 @@ api.documents_partial_update(params: { id: number }, body: PatchedDocumentReques
 - At startup every policy is evaluated for every operation with `params` and `body` unknown (CEL partial evaluation), giving each a verdict: allows, may refuse, or refuses. `search` marks `[blocked]` where some policy always refuses; `describe` notes "Blocked by policy NAME" or "May be refused by policy NAME, depending on params or body"; `execute`'s annotations come from the same verdicts; and `mcp` logs one line per policy with its counts, and a warning for `NONE`.
 - `isWrite` stays method-based, so allowed operations keep `[write]`.
 - `internal/policy` holds the parser, the evaluation and the allow-list. It imports nothing of this module's, so `config` can use `policy.Set` as a field type.
-- The `op.onlyReads` allow-list is compiled into `internal/policy` by operationId, each with its reason, and can't be configured. Each entry was checked against paperless-ngx 3.5.1's view code, and all three in an integration test that calls them under the default policy and sees nothing change:
+- The `op.onlyReads` allow-list is compiled into `internal/policy` by operationId, each with its reason, and can't be configured. Each entry was checked against the view code in paperless-ngx 3.5.1 and 3.6.3, and all three in an integration test that calls them under the default policy and sees nothing change:
   - `documents_selection_data_create`: counts tags, correspondents, document types, storage paths and custom fields across the selected documents.
   - `storage_paths_test`: renders a storage-path template against a document.
   - `bulk_download`: builds a ZIP of the selected documents (in a temporary file it deletes), which the server saves to the download directory.
