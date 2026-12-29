@@ -41,8 +41,8 @@ const costLimit = 100_000
 const exprMax = 300
 
 // readOnlyPOSTs are the POST operations that only read, with the reason;
-// checked against paperless-ngx 3.5.1's views. op.onlyReads is true for
-// them. PRD 5.4 lists them, and the POSTs considered and left out.
+// checked against the views in paperless-ngx 3.5.1 and 3.6.3. op.onlyReads
+// is true for them. PRD 5.4 lists them and the POSTs considered and left out.
 var readOnlyPOSTs = map[string]string{
 	"documents_selection_data_create": "it only counts tags, correspondents, document types, storage paths and custom fields across the selected documents.",
 	"storage_paths_test":              "it only renders a storage-path template against a document.",

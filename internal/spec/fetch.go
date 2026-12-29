@@ -23,7 +23,7 @@ import (
 // PAPERLESS_URL.
 const SchemaPath = "/api/schema/?format=json"
 
-// maxSchemaBytes bounds the schema download. 3.5.1's is about 700KB.
+// maxSchemaBytes bounds the schema download. 3.6.3's is about 770KB.
 const maxSchemaBytes = 64 << 20
 
 // Document is a fetched schema document, as served.

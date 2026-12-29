@@ -1,0 +1,207 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Paperless-ngx REST API",
+    "version": "6.0.0 (10)"
+  },
+  "paths": {
+    "/api/correspondents/": {
+      "get": {
+        "operationId": "correspondents_list",
+        "description": "Mixin to add document count to queryset, permissions-aware if needed",
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/documents/": {
+      "get": {
+        "operationId": "documents_list",
+        "description": "Document views including search",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/documents/{id}/": {
+      "get": {
+        "operationId": "documents_retrieve",
+        "description": "Retrieve a single document",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "A unique integer value identifying this document.",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/logs/{id}/": {
+      "get": {
+        "operationId": "retrieve_log",
+        "description": "Single log view",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/mail_accounts/": {
+      "get": {
+        "operationId": "mail_accounts_list",
+        "description": "Pass a user object to serializer",
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/saved_views/": {
+      "get": {
+        "operationId": "saved_views_list",
+        "description": "Prefetch Django-Guardian permissions for a list before serialization, to avoid N+1 queries.",
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/tags/": {
+      "get": {
+        "operationId": "tags_list",
+        "description": "Build a children map once to avoid per-parent queries in the serializer.",
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/trash/": {
+      "get": {
+        "operationId": "trash_list",
+        "responses": {
+          "200": {
+            "description": "No response body"
+          }
+        }
+      },
+      "post": {
+        "operationId": "trash_create",
+        "responses": {
+          "200": {
+            "description": "No response body"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "MailRuleRequest": {
+        "type": "object",
+        "properties": {
+          "action_parameter": {
+            "type": "string",
+            "nullable": true,
+            "minLength": 1,
+            "default": ""
+          }
+        }
+      },
+      "PatchedMailRuleRequest": {
+        "type": "object",
+        "properties": {
+          "action_parameter": {
+            "type": "string",
+            "nullable": true,
+            "minLength": 1,
+            "default": ""
+          }
+        }
+      },
+      "PaginatedDocumentList": {
+        "type": "object",
+        "required": [
+          "count",
+          "results"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "example": 123
+          },
+          "next": {
+            "type": "string",
+            "nullable": true,
+            "format": "uri",
+            "example": "http://api.example.org/accounts/?page=4"
+          },
+          "previous": {
+            "type": "string",
+            "nullable": true,
+            "format": "uri",
+            "example": "http://api.example.org/accounts/?page=2"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Document"
+            }
+          }
+        }
+      },
+      "Document": {
+        "type": "object"
+      }
+    }
+  }
+}

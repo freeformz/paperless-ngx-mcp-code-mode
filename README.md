@@ -49,10 +49,12 @@ What a script returns, logs or fails with goes to your agent, and so to your mod
 
 ## Compatibility
 
-- **Paperless-ngx** with REST API version 10. It is developed and tested against 3.5.1; other releases that serve version 10 are untested. 2.x is not supported. The server exits at startup if your instance doesn't serve version 10.
+- **Paperless-ngx** with REST API version 10. Integration tests run against 3.6.3. We retain compatibility with 3.5.1 and test its schema fixes separately; other releases that serve version 10 are untested. 2.x is not supported. The server exits at startup if your instance doesn't serve version 10.
 - **Binaries and bundles:** macOS, Linux and Windows, on amd64 (x86-64) and arm64. There are no 32-bit builds.
 - **Docker image:** `linux/amd64` and `linux/arm64`.
 - **MCP client:** any that runs a stdio server. There is no HTTP transport.
+
+Operation names and parameter types come from your instance. For example, `profile_social_account_providers_retrieve` in 3.5.1 is `profile_social_account_providers_list` in 3.6.3. Check `search` and `describe` when updating scripts or call policies after an upgrade.
 
 ## Install
 
@@ -104,7 +106,7 @@ The image is `ghcr.io/freeformz/paperless-ngx-mcp-code-mode`. It runs as a non-r
         "--read-only", "--tmpfs", "/tmp", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
         "-v", "paperless-mcp-cache:/cache",
         "-e", "PAPERLESS_URL", "-e", "PAPERLESS_TOKEN",
-        "ghcr.io/freeformz/paperless-ngx-mcp-code-mode:0.1.0", "mcp"
+        "ghcr.io/freeformz/paperless-ngx-mcp-code-mode:0.1.1", "mcp"
       ],
       "env": {
         "PAPERLESS_URL": "https://paperless.example.com",
@@ -117,7 +119,7 @@ The image is `ghcr.io/freeformz/paperless-ngx-mcp-code-mode`. It runs as a non-r
 
 `-e NAME` with no value passes the variable through, so the token isn't on the command line. The `/cache` volume keeps the processed API schema between runs.
 
-**Tags.** A release is tagged with its exact version (`0.1.0`). The minor version (`0.1`) and `latest` follow the newest final release. A release candidate gets only its full tag (such as `0.2.0-rc.1`). Pin the exact version to control upgrades.
+**Tags.** A release is tagged with its exact version (`0.1.1`). The minor version (`0.1`) and `latest` follow the newest final release. A release candidate gets only its full tag (such as `0.2.0-rc.1`). Pin the exact version to control upgrades.
 
 **Network.** Inside the container, `localhost` is the container. For Paperless on the same host, use `http://host.docker.internal:<port>` (on Linux, add `--add-host host.docker.internal:host-gateway`), or join the Paperless container's network and use its service name. If you restrict `PAPERLESS_ALLOWED_HOSTS`, include that name.
 
@@ -130,7 +132,7 @@ Mount only the directories you need, never your home directory or the Docker soc
 
 ### From source
 
-With Go 1.27.4 or newer:
+With Go 1.27.5 or newer:
 
 ```sh
 go install github.com/freeformz/paperless-ngx-mcp-code-mode/cmd/paperless-ngx-mcp-code-mode@latest

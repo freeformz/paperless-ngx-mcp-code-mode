@@ -38,12 +38,12 @@ import (
 // Image is the paperless-ngx image the tests run. testdata/schema.json is
 // generated from the same image: the Makefile reads this line, so keep it a
 // single-line string constant.
-const Image = "ghcr.io/paperless-ngx/paperless-ngx:3.5.1"
+const Image = "ghcr.io/paperless-ngx/paperless-ngx:3.6.3"
 
 const (
 	redisImage = "docker.io/library/redis:8"
 	// Tika and Gotenberg, as in the pinned release's
-	// docker-compose.sqlite-tika.yml.
+	// docker/compose/docker-compose.postgres-tika.yml.
 	tikaImage      = "docker.io/apache/tika:3.3.1.0"
 	gotenbergImage = "docker.io/gotenberg/gotenberg:8.38"
 	adminUser      = "admin"

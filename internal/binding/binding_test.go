@@ -31,7 +31,12 @@ const unreachable = "http://127.0.0.1:1/sub"
 
 func model(t *testing.T) *spec.Model {
 	t.Helper()
-	raw, err := os.ReadFile("../../testdata/schema.json")
+	return modelFrom(t, "../../testdata/schema.json")
+}
+
+func modelFrom(t *testing.T, path string) *spec.Model {
+	t.Helper()
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,8 +107,8 @@ func TestPrepareBuildsTheRequest(t *testing.T) {
 			query: url.Values{"fields": {"id"}},
 		},
 		{
-			op: "retrieve_log", args: `[{"id":"a b/c"}]`,
-			method: "GET", path: "/api/logs/a%20b%2Fc/",
+			op: "retrieve_log", args: `[{"id":"paperless"}]`,
+			method: "GET", path: "/api/logs/paperless/",
 		},
 		{
 			op: "documents_list", args: `[null]`,
@@ -168,6 +173,27 @@ func TestPrepareBuildsTheRequest(t *testing.T) {
 	}
 }
 
+// The 3.5.1 schema accepts any string as a log ID. In 3.6.3 it is an enum.
+func TestPrepareEscapesStringPath(t *testing.T) {
+	m := modelFrom(t, "../../testdata/schema-3.5.1.json")
+	b, err := New(m, client(t, unreachable, "test-token-value"), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	op := b.ops["retrieve_log"]
+	if op == nil {
+		t.Fatal("no retrieve_log operation")
+	}
+	req, err := b.prepare(t.Context(), op, json.RawMessage(`[{"id":"a b/c"}]`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = "/api/logs/a%20b%2Fc/"
+	if req.Method != "GET" || req.URL.RequestURI() != want || req.Body != nil {
+		t.Errorf("request = %s %s, want GET %s without a body", req.Method, req.URL.RequestURI(), want)
+	}
+}
+
 func equalValues(a, b url.Values) bool {
 	if len(a) != len(b) {
 		return false
@@ -209,6 +235,10 @@ func TestPrepareValidates(t *testing.T) {
 		{
 			name: "missing path parameter", op: "documents_retrieve", args: `[]`,
 			want: []Problem{{Path: "params.id", Message: "is required"}},
+		},
+		{
+			name: "an enum path value", op: "retrieve_log", args: `[{"id":"a b/c"}]`,
+			want: []Problem{{Path: "params.id", Message: `must be one of "celery", "mail" or "paperless", got "a b/c"`}},
 		},
 		{
 			name: "an enum query value", op: "tasks_list", args: `[{"status":["done"]}]`,

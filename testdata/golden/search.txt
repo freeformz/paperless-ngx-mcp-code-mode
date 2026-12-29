@@ -71,17 +71,17 @@ trash
   4. tasks_retrieve
   5. tasks_active_list
 notes
-  1. documents_notes_destroy
-  2. documents_notes_list
-  3. documents_notes_create
-  4. documents_list
-  5. documents_retrieve
+  1. release_notes_retrieve
+  2. documents_notes_destroy
+  3. documents_notes_list
+  4. documents_notes_create
+  5. documents_list
 next asn
   1. documents_next_asn_retrieve
-  2. config_list
-  3. config_retrieve
-  4. config_update
-  5. config_partial_update
+  2. statistics_retrieve
+  3. config_list
+  4. config_retrieve
+  5. config_update
 storage path
   1. storage_paths_list
   2. storage_paths_test

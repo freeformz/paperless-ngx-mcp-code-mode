@@ -576,6 +576,7 @@ interface Document {
     checksum?: string | null;
     id: number;
     is_root: boolean;
+    version_index: number | null;
     version_label?: string | null;
   }[];
 }

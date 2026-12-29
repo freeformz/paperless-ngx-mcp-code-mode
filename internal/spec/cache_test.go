@@ -38,6 +38,11 @@ var goldenHashes = map[int]map[string]string{
 		goldenOperations: "9480a704819355a21fae0f600143b3a0dcc67d6b269bbf3ff72068b6417b57f6",
 		goldenDTS:        "046c19b330ddf3bc197a81f845771019e2db0e398ce98fbc479233d4b5964af6",
 	},
+	// 5 records the model and declarations for paperless-ngx 3.6.3.
+	5: {
+		goldenOperations: "0c104a5fa74e4e9e788de5a9455eda7ac4bb4e23bfe8dcecadb51e3b0dfe17c7",
+		goldenDTS:        "d06786592cc27678b1429421cca6e48b69b5fbe503d4bbb58b0320cc2a0c2eff",
+	},
 }
 
 func TestProcessorVersion(t *testing.T) {

@@ -76,8 +76,6 @@ BigInt.length
 BigInt.name
 BigInt.prototype
 BigInt.prototype.constructor
-BigInt.prototype.length
-BigInt.prototype.name
 BigInt.prototype.toLocaleString
 BigInt.prototype.toString
 BigInt.prototype.valueOf
