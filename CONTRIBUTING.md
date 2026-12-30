@@ -49,4 +49,6 @@ Push a tag on a commit that is on `main`: `vX.Y.Z`, or `vX.Y.Z-rc.N` for a relea
 
 The first time the GHCR package is published, set its visibility to public separately and verify an anonymous pull of the candidate on both architectures before tagging a stable release. If publishing fails after pushing an image, rerun only the failed jobs: the workflow refuses to replace a version tag. Inspect any partial draft before retrying.
 
-The release notes are `docs/releases/<tag>.md` if that file exists, and a short overview otherwise. A published release is never replaced; fix a bad one with a new version. `scripts/package.sh` builds and verifies a snapshot locally without publishing; it also needs Node with npm, `jq`, `unzip` and `shasum`.
+The release notes are `docs/releases/<tag>.md` if that file exists, and a short overview otherwise. A published release is never replaced; fix a bad one with a new version.
+
+`scripts/package.sh` builds and verifies a snapshot locally without publishing. In addition to the tools from `mise install`, it needs `jq`, `unzip`, `shasum` and [bmcpb](https://github.com/freeformz/bloody-mcpb). Put `bmcpb` on `PATH` or set `MCPB` to its absolute path. CI and release builds use the pinned `freeformz/bloody-mcpb` action to download a prebuilt executable from GitHub Releases, verify its pinned SHA-256 and set `MCPB`. The scripts pack and validate the bundles without signing them.

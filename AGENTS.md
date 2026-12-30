@@ -27,7 +27,7 @@ These are from the PRD. Don't drift from them without updating it.
 
 ## Build and test
 
-Run `mise install` to get the pinned Go and staticcheck versions. `.mise.toml` is the only place tool versions are pinned; CI installs the same versions with `jdx/mise-action`. Builds use `CGO_ENABLED=0`, so a dependency that needs cgo breaks the build. Tests run with `-race`, which needs cgo, so `CGO_ENABLED` is not set for them.
+Run `mise install` to get the pinned Go and staticcheck versions. `.mise.toml` pins these tools and goreleaser; CI installs the same versions with `jdx/mise-action`. Builds use `CGO_ENABLED=0`, so a dependency that needs cgo breaks the build. Tests run with `-race`, which needs cgo, so `CGO_ENABLED` is not set for them.
 
 ```sh
 make build          # CGO_ENABLED=0 build of ./cmd/paperless-ngx-mcp-code-mode
@@ -71,7 +71,7 @@ The `smoke-test` skill (`.omp/skills/smoke-test`, started only by the user) buil
 - No code except `main` panics. Return errors instead, including for "can't happen" cases. In tests, call `t.Fatal` before using a value a failed check left nil.
 - Keep the MCP tool descriptions and server instructions small; the token budgets are in the PRD (section 6). Context cost is the main reason this project exists.
 - esbuild strips TypeScript in the sandbox, and a test uses it to check that the generated `.d.ts` parses.
-- Releases: pushing a `v*` tag runs `.github/workflows/release.yml`, which builds and verifies the archives, MCPB bundles and checksums with `scripts/package.sh` (goreleaser, whose hooks run the whole test suite, then `scripts/mcpb.sh`), publishes them and the container image. See `CONTRIBUTING.md`. A change to the config's environment variables may need `manifest.json`'s `user_config` updated too.
+- Releases: pushing a `v*` tag runs `.github/workflows/release.yml`, which builds and verifies the archives, MCPB bundles and checksums with `scripts/package.sh` (goreleaser, whose hooks run the whole test suite, then `scripts/mcpb.sh` with `bmcpb` from the pinned `freeformz/bloody-mcpb` action), publishes them and the container image. See `CONTRIBUTING.md`. A change to the config's environment variables may need `manifest.json`'s `user_config` updated too.
 
 ## Agent skills
 

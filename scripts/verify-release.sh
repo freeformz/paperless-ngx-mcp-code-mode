@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Verifies the release files in dist/: the six archives and six MCPB bundles of VERSION, and checksums.txt over all
 # of them. scripts/package.sh runs it. Usage:
-#   MCPB=path/to/mcpb scripts/verify-release.sh VERSION
+#   scripts/verify-release.sh VERSION
 set -euo pipefail
 
 VERSION="${1:?usage: scripts/verify-release.sh VERSION}"
-: "${MCPB:?set MCPB to the mcpb CLI, as scripts/package.sh does}"
+MCPB="${MCPB:-bmcpb}"
 NAME=paperless-ngx-mcp-code-mode
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 DIST="$ROOT/dist"
@@ -75,6 +75,7 @@ for os in darwin linux windows; do
     else
       tar -xzf "$DIST/$archive" -C "$a"
     fi
+    "$MCPB" validate "$DIST/$bundle" >/dev/null || fail "$bundle: invalid bundle or manifest"
     unzip -q "$DIST/$bundle" -d "$b"
 
     same_list "files in $archive" "$(printf '%s\n' "$NAME$ext" LICENSE README.md THIRD_PARTY_NOTICES.txt)" \
@@ -95,7 +96,6 @@ for os in darwin linux windows; do
     check_binary "$a/$NAME$ext" "$os" "$arch"
     cmp "$a/$NAME$ext" "$b/server/$NAME$ext" || fail "$bundle: its binary differs from $archive's"
 
-    "$MCPB" validate "$b/manifest.json" >/dev/null || fail "$bundle: invalid manifest"
     jq -e --arg version "$VERSION" --arg platform "$platform" --arg entry "server/$NAME$ext" \
       --slurpfile source "$ROOT/manifest.json" '
       .version == $version
