@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Builds one MCPB bundle per platform from goreleaser's binaries in dist/, with manifest.json's version, platform
-# and binary name filled in, using the official MCPB CLI. scripts/package.sh runs it. Usage:
-#   MCPB=path/to/mcpb scripts/mcpb.sh VERSION
+# and binary name filled in, using bmcpb. scripts/package.sh runs it. Usage:
+#   scripts/mcpb.sh VERSION
 # The bundles are written to dist/.
 set -euo pipefail
 
 VERSION="${1:?usage: scripts/mcpb.sh VERSION}"
-: "${MCPB:?set MCPB to the mcpb CLI, as scripts/package.sh does}"
+MCPB="${MCPB:-bmcpb}"
 NAME=paperless-ngx-mcp-code-mode
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 

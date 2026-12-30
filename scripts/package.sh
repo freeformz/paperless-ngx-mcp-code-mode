@@ -4,19 +4,18 @@
 #   scripts/package.sh        a snapshot of the working tree, as on a pull request
 #   scripts/package.sh TAG    the release of TAG, which must be checked out and clean. goreleaser's before hooks,
 #                             which run the whole test suite, run first.
-# It needs goreleaser and Go (mise install), Node with npm, jq, unzip and shasum.
+# It needs goreleaser and Go (mise install), bmcpb, jq, unzip and shasum.
 set -euo pipefail
 
 TAG="${1:-}"
 cd "$(dirname "$0")/.."
 
-# The official MCPB CLI, at the version in scripts/mcpb-cli's lockfile. It's installed outside the repository, so
-# that goreleaser doesn't see a dirty tree.
-TOOLS=$(mktemp -d)
-trap 'rm -rf "$TOOLS"' EXIT
-cp scripts/mcpb-cli/package.json scripts/mcpb-cli/package-lock.json "$TOOLS/"
-(cd "$TOOLS" && npm ci --ignore-scripts --no-audit --no-fund)
-export MCPB="$TOOLS/node_modules/.bin/mcpb"
+# The bloody-mcpb action sets MCPB to an absolute path. Check it before starting goreleaser.
+if ! MCPB=$(command -v -- "${MCPB:-bmcpb}") || [[ ! -f $MCPB || ! -x $MCPB ]]; then
+  echo "package: install bmcpb on PATH or set MCPB to its executable path (see CONTRIBUTING.md)" >&2
+  exit 1
+fi
+export MCPB
 
 if [ -n "$TAG" ]; then
   GORELEASER_CURRENT_TAG="$TAG" goreleaser release --clean --skip=publish,announce

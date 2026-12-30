@@ -106,7 +106,7 @@ The image is `ghcr.io/freeformz/paperless-ngx-mcp-code-mode`. It runs as a non-r
         "--read-only", "--tmpfs", "/tmp", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
         "-v", "paperless-mcp-cache:/cache",
         "-e", "PAPERLESS_URL", "-e", "PAPERLESS_TOKEN",
-        "ghcr.io/freeformz/paperless-ngx-mcp-code-mode:0.1.1", "mcp"
+        "ghcr.io/freeformz/paperless-ngx-mcp-code-mode:0.1.2", "mcp"
       ],
       "env": {
         "PAPERLESS_URL": "https://paperless.example.com",
@@ -119,7 +119,7 @@ The image is `ghcr.io/freeformz/paperless-ngx-mcp-code-mode`. It runs as a non-r
 
 `-e NAME` with no value passes the variable through, so the token isn't on the command line. The `/cache` volume keeps the processed API schema between runs.
 
-**Tags.** A release is tagged with its exact version (`0.1.1`). The minor version (`0.1`) and `latest` follow the newest final release. A release candidate gets only its full tag (such as `0.2.0-rc.1`). Pin the exact version to control upgrades.
+**Tags.** A release is tagged with its exact version (`0.1.2`). The minor version (`0.1`) and `latest` follow the newest final release. A release candidate gets only its full tag (such as `0.2.0-rc.1`). Pin the exact version to control upgrades.
 
 **Network.** Inside the container, `localhost` is the container. For Paperless on the same host, use `http://host.docker.internal:<port>` (on Linux, add `--add-host host.docker.internal:host-gateway`), or join the Paperless container's network and use its service name. If you restrict `PAPERLESS_ALLOWED_HOSTS`, include that name.
 

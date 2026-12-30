@@ -22,9 +22,3 @@ updates:
     directory: /
     schedule:
       interval: weekly
-
-  # The MCPB CLI that scripts/package.sh installs from its lockfile.
-  - package-ecosystem: npm
-    directory: /scripts/mcpb-cli
-    schedule:
-      interval: weekly
