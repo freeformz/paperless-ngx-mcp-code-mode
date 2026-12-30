@@ -102,8 +102,8 @@ jobs:
       # Go and goreleaser versions come from .mise.toml.
       - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
 
-      # Setup only: scripts/package.sh uses the action's MCPB path for all six bundles.
-      - uses: freeformz/bloody-mcpb@e46d433803039d70cf7b4cb6d3c07590848baeeb
+      # Download and verify the prebuilt bmcpb. scripts/package.sh uses it for all six bundles.
+      - uses: freeformz/bloody-mcpb@c7658a1a00dda165a6a44a57ee45e660aee1b7af
 
       - name: Package and verify a snapshot
         run: scripts/package.sh
