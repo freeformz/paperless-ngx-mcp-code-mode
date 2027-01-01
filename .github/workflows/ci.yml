@@ -10,6 +10,11 @@ on:
 permissions:
   contents: read
 
+# Give each push its own group: even with cancellation disabled, a newer run can displace a pending one.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -22,6 +27,8 @@ jobs:
       # Go and staticcheck versions come from .mise.toml; nothing else pins them.
       - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
 
+      - uses: ./.github/actions/go-cache
+
       - name: Check formatting
         run: |
           unformatted=$(gofmt -l .)
@@ -30,11 +37,35 @@ jobs:
             exit 1
           fi
 
-      - name: Vet
-        run: go vet ./...
+      - name: Test the snapshot classifier
+        run: scripts/ci-docs-only-test.sh
 
-      - name: Staticcheck
-        run: staticcheck ./...
+      - name: Vet and staticcheck while pulling the integration test images
+        shell: bash
+        run: |
+          # Read the harness's string constants, as make schema-fixture does. Leave instance setup to testcontainers.
+          pull() {
+            local image
+            image=$(sed -nE "s/^(const |[[:space:]]+)$1 += \"([^\"]+)\"$/\2/p" internal/paperlesstest/paperlesstest.go)
+            if [[ ! $image =~ ^(ghcr\.io|docker\.io)/[a-z0-9._/-]+:[a-zA-Z0-9._-]+$ ]]; then
+              echo "::error::Can't read the $1 pin from paperlesstest.go"
+              exit 1
+            fi
+            if ! docker pull --quiet "$image"; then
+              echo "::error::Couldn't pull $image"
+              exit 1
+            fi
+          }
+          pull Image &
+          paperless=$!
+          (pull redisImage; pull tikaImage; pull gotenbergImage) &
+          services=$!
+
+          status=0
+          if ! go vet ./... || ! staticcheck ./...; then status=1; fi
+          wait "$paperless" || status=1
+          wait "$services" || status=1
+          exit "$status"
 
       # The tests that run paperless-ngx in containers skip when Docker isn't usable, so any skip fails the job.
       - name: Test
@@ -76,6 +107,8 @@ jobs:
         with:
           install_args: go
 
+      - uses: ./.github/actions/go-cache
+
       - name: Vet
         run: go vet ./...
 
@@ -93,22 +126,38 @@ jobs:
   package:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      docs-only: ${{ steps.changes.outputs.docs-only }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Check for changes to unshipped docs only
+        id: changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          FORCED: ${{ github.event.forced }}
+        run: scripts/ci-docs-only.sh | tee -a "$GITHUB_OUTPUT"
+
       # Go and goreleaser versions come from .mise.toml.
       - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
+        if: steps.changes.outputs.docs-only != 'true'
+
+      - uses: ./.github/actions/go-cache
+        if: steps.changes.outputs.docs-only != 'true'
 
       # Download and verify the prebuilt bmcpb. scripts/package.sh uses it for all six bundles.
       - uses: freeformz/bloody-mcpb@c7658a1a00dda165a6a44a57ee45e660aee1b7af
+        if: steps.changes.outputs.docs-only != 'true'
 
       - name: Package and verify a snapshot
+        if: steps.changes.outputs.docs-only != 'true'
         run: scripts/package.sh
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.changes.outputs.docs-only != 'true'
         with:
           name: snapshot
           # The artifact is rooted at dist's contents: artifacts.json and the binaries' directories.
@@ -126,3 +175,5 @@ jobs:
       publish: false
       latest: false
       build-artifact: snapshot
+      # Still call Images so the required images / build check reports on docs-only changes.
+      skip-snapshot: ${{ needs.package.outputs.docs-only == 'true' }}

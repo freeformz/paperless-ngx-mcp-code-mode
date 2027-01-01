@@ -38,6 +38,10 @@ The eval suite (`make eval`) uses real models and costs money. You don't need to
 
 Keep them focused. The title and description should say what the change does in its final state. Contributions are accepted under the [MIT License](LICENSE).
 
+CI cancels superseded runs of the same PR. Only pushes to `main` save Go module and build caches. PRs restore matching caches by platform, job, Go version and module inputs, but always run the tests. Linux pulls the integration images while vet and staticcheck run.
+
+Only changes confined to Markdown under `docs/`, `CONTRIBUTING.md` and `AGENTS.md` can skip snapshot packaging and image smoke tests. `README.md` ships in the archives, so it gets the full build. Run `scripts/ci-docs-only-test.sh` to check the rules locally. Releases always run in full.
+
 ## Releasing (maintainers)
 
 Push a tag on a commit that is on `main`: `vX.Y.Z`, or `vX.Y.Z-rc.N` for a release candidate. `.github/workflows/release.yml` then:

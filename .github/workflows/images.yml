@@ -28,6 +28,10 @@ on:
         description: Artifact holding the contents of goreleaser's dist/ (artifacts.json and the Linux binaries)
         type: string
         required: true
+      skip-snapshot:
+        description: Skip the snapshot build for docs-only CI runs; ignored when publishing
+        type: boolean
+        default: false
       digest:
         description: The digest output of the run that pushed the version; needed with publish and latest
         type: string
@@ -41,7 +45,7 @@ on:
 
 jobs:
   build:
-    if: ${{ !(inputs.publish && inputs.latest) }}
+    if: ${{ (inputs.publish && !inputs.latest) || (!inputs.publish && !inputs.skip-snapshot) }}
     runs-on: ubuntu-latest
     # Two publishing runs of one version must not both pass the check for an existing tag.
     concurrency:

@@ -1,0 +1,30 @@
+name: Cache Go modules and build outputs
+description: Reuse Go's caches after mise has selected the toolchain
+runs:
+  using: composite
+  steps:
+    - id: go
+      shell: bash
+      env:
+        MODULE_HASH: ${{ hashFiles('go.mod', 'go.sum') }}
+      run: |
+        version=$(go env GOVERSION)
+        {
+          echo "key=go-$RUNNER_OS-$RUNNER_ARCH-$GITHUB_JOB-$version-$MODULE_HASH"
+          echo 'paths<<EOF'
+          go env GOCACHE GOMODCACHE
+          echo 'EOF'
+        } >> "$GITHUB_OUTPUT"
+
+    # PR caches would consume the repository's quota but couldn't be used by main or other PRs.
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: github.event_name == 'pull_request'
+      with:
+        path: ${{ steps.go.outputs.paths }}
+        key: ${{ steps.go.outputs.key }}
+
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      with:
+        path: ${{ steps.go.outputs.paths }}
+        key: ${{ steps.go.outputs.key }}
